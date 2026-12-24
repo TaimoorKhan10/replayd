@@ -2,6 +2,7 @@
 Command-line interface for replayd.
 
     replayd run --agent module.path:agent_fn
+    replayd diff BEFORE.json AFTER.json [--json] [--fail-on-change]
     replayd --version
 
 The --agent value must be an importable dotted path followed by a colon and
@@ -9,9 +10,9 @@ the callable name. The module must be on sys.path (i.e. the package is
 installed, or the working directory contains it).
 
 Exit codes:
-    0  all tests passed, or no tests found
-    1  one or more tests failed
-    2  bad arguments (missing/malformed --agent, import error)
+    0  passed, empty suite by default, or informational diff
+    1  test failed or requested CI gate triggered
+    2  invalid arguments, input, or missing fixture
 """
 
 from __future__ import annotations
@@ -73,18 +74,47 @@ def main(argv: list[str] | None = None) -> None:
         help="storage directory (default: .replayd)",
     )
 
+    run_parser.add_argument(
+        "--fail-on-empty", action="store_true",
+        help="exit 1 if the suite contains no tests",
+    )
+
+    diff_parser = subparsers.add_parser(
+        "diff", help="compare two JSON traces offline without running the agent",
+    )
+    diff_parser.add_argument("traces", nargs="*", metavar="TRACE")
+    diff_parser.add_argument("--demo", action="store_true", help="compare two sample traces")
+    diff_parser.add_argument("--json", action="store_true", help="emit a JSON report")
+    diff_parser.add_argument(
+        "--fail-on-change", action="store_true", help="exit 1 on any tool call change",
+    )
+
     args = parser.parse_args(argv)
+
+    if args.command == "diff":
+        from replayd.diff import run_diff
+
+        try:
+            sys.exit(run_diff(args))
+        except (OSError, ValueError, RecursionError) as exc:
+            diff_parser.error(str(exc))
 
     if args.command == "run":
         from replayd.core import Replayd
+        from replayd.storage import MissingRunError
 
         agent = _import_agent(args.agent)
         rp = Replayd(storage_dir=args.storage)
-        results = rp.replay_all(agent=agent)
+        try:
+            results = rp.replay_all(agent=agent)
+        except MissingRunError:
+            run_parser.error(
+                "missing source run. Restore matching runs/ and tests/ files in the suite."
+            )
 
         if not results:
             print(f"no tests found in {args.storage}")
-            sys.exit(0)
+            sys.exit(1 if args.fail_on_empty else 0)
 
         any_fail = False
         for r in results:

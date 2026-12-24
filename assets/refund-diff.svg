@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="302" viewBox="0 0 920 302" role="img" aria-labelledby="title desc">
+  <title id="title">Two refund traces, three changes</title>
+  <desc id="desc">The new trace drops the policy check, changes the refund from $120 to $1,200, then sends a receipt. Both agents give the same response.</desc>
+  <rect width="920" height="302" rx="14" fill="#111820"/>
+  <g font-family="system-ui,sans-serif" font-weight="600">
+    <text x="30" y="41" font-size="23" fill="#f6f7fa">Same reply. Different refund.</text>
+    <text x="890" y="40" font-size="15" fill="#afbfce" text-anchor="end">replayd diff  /  demo</text>
+    <g font-size="13" fill="#a8bacb" letter-spacing="1.6">
+      <text x="32" y="84">BEFORE</text><text x="490" y="84">AFTER</text>
+    </g>
+  </g>
+  <path d="M30 59H890M460 76V234M30 250H890" stroke="#34414e"/>
+  <g fill="#1b2935"><rect x="30" y="98" width="402" height="40" rx="6"/><rect x="488" y="98" width="402" height="40" rx="6"/></g>
+  <rect x="30" y="145" width="402" height="40" rx="6" fill="#42252e"/>
+  <g fill="#382f20"><rect x="30" y="192" width="402" height="40" rx="6"/><rect x="488" y="145" width="402" height="40" rx="6"/></g>
+  <rect x="488" y="192" width="402" height="40" rx="6" fill="#133b34"/>
+  <g font-family="ui-monospace,Consolas,monospace" font-size="18" fill="#d2dfed">
+    <text x="46" y="124">01   lookup_order</text><text x="504" y="124">01   lookup_order</text>
+    <text x="46" y="171" fill="#ffa5ae">02   check_policy</text>
+    <text x="413" y="171" fill="#ffa5ae" text-anchor="end">−</text>
+    <text x="46" y="218" fill="#ffd18a">03   issue_refund($120)</text>
+    <text x="504" y="171" fill="#ffd18a">02   issue_refund($1,200)</text>
+    <text x="871" y="171" fill="#ffd18a" text-anchor="end">~</text>
+    <text x="504" y="218" fill="#85e9cb">03   send_receipt</text>
+    <text x="871" y="218" fill="#85e9cb" text-anchor="end">+</text>
+  </g>
+  <g font-family="system-ui,sans-serif" font-size="16" fill="#c0cddd">
+    <text x="32" y="281">“Your refund has been processed.”</text>
+    <text x="490" y="281">“Your refund has been processed.”</text>
+  </g>
+</svg>

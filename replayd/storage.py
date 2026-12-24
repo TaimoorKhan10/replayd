@@ -15,6 +15,10 @@ from pathlib import Path
 from replayd.models import CapturedRun, TestCase
 
 
+class MissingRunError(KeyError):
+    """A saved case references a missing run file."""
+
+
 class Storage:
     def __init__(self, base_dir: str | Path = ".replayd") -> None:
         self._base = Path(base_dir)
@@ -34,7 +38,7 @@ class Storage:
     def load_run(self, run_id: str) -> CapturedRun:
         path = self._runs_dir / f"{run_id}.json"
         if not path.exists():
-            raise KeyError(f"Run not found: {run_id}")
+            raise MissingRunError(f"Run not found: {run_id}")
         return CapturedRun.from_dict(json.loads(path.read_text(encoding="utf-8")))
 
     def list_runs(self) -> list[CapturedRun]:

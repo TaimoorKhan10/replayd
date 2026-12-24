@@ -8,6 +8,7 @@ module names per test prevent sys.modules caching conflicts.
 
 from __future__ import annotations
 
+import json
 import sys
 import pytest
 
@@ -126,3 +127,89 @@ def test_run_output_shows_pass_and_fail(tmp_path, monkeypatch, capsys):
 
     out = capsys.readouterr().out
     assert "[PASS]" in out
+
+
+def test_strict_run_fails_on_empty_suite(tmp_path, monkeypatch):
+    _make_agent_file(tmp_path, "strict_agent", "def agent(inp, ctx): return 'ok'\n")
+    monkeypatch.syspath_prepend(str(tmp_path))
+    with pytest.raises(SystemExit) as exc:
+        main(["run", "--agent", "strict_agent:agent", "--storage", str(tmp_path),
+              "--fail-on-empty"])
+    assert exc.value.code == 1
+
+
+def test_missing_source_run_is_an_input_error(tmp_path, monkeypatch, capsys):
+    _make_agent_file(tmp_path, "orphan_agent", "def agent(inp, ctx): return 'ok'\n")
+    monkeypatch.syspath_prepend(str(tmp_path))
+    _setup_failing_test(Replayd(storage_dir=tmp_path))
+    for path in (tmp_path / "runs").glob("*.json"):
+        path.unlink()
+    with pytest.raises(SystemExit) as exc:
+        main(["run", "--agent", "orphan_agent:agent", "--storage", str(tmp_path)])
+    assert exc.value.code == 2
+    assert "missing source run" in capsys.readouterr().err
+
+
+def test_diff_demo_does_not_create_storage(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    with pytest.raises(SystemExit) as exc:
+        main(["diff", "--demo"])
+    assert exc.value.code == 0
+    output = capsys.readouterr().out
+    assert "- check_policy" in output
+    assert "~ issue_refund" in output and "/amount" in output
+    assert "+ send_receipt" in output
+    assert not list(tmp_path.iterdir())
+
+
+def test_diff_ci_output_omits_values(tmp_path, capsys):
+    paths = [tmp_path / "before.json", tmp_path / "after.json"]
+    for path, secret in zip(paths, ["old-private", "new-private"]):
+        call = {"name": "send", "arguments": {"in/box": [{"~to": secret}]}}
+        path.write_text(json.dumps({"tool_calls": [call], "output": secret}))
+    with pytest.raises(SystemExit) as exc:
+        main(["diff", *map(str, paths), "--json", "--fail-on-change"])
+    assert exc.value.code == 1
+    output = capsys.readouterr().out
+    assert "private" not in output
+    assert json.loads(output)["changes"] == [
+        {"kind": "changed", "tool": "send", "before": 1, "after": 1,
+         "paths": ["/in~1box/0/~0to"]}
+    ]
+
+
+def test_diff_same_calls_across_formats():
+    from replayd.diff import parse_trace
+
+    expected = parse_trace('{"tool_calls":[{"name":"find","arguments":{"id":7}}]}')
+    chat = {"type": "function", "function": {"name": "find", "arguments": '{"id":7}'}}
+    assert parse_trace(json.dumps({"tool_calls": [chat]})) == expected
+    block = {"type": "tool_use", "name": "find", "input": {"id": 7}}
+    assert parse_trace(json.dumps({"role": "assistant", "content": [block]})) == expected
+    assert parse_trace('{"tool_calls":[{"name":"find","input":{"id":7}}]}') == expected
+
+
+def test_diff_duplicate_order_and_types():
+    from replayd.diff import Call, compare
+
+    a, b = Call("lookup", {"key": True}), Call("pay", {})
+    assert compare([a, b], [a, a, b])["changes"] == [
+        {"kind": "added", "tool": "lookup", "after": 1}
+    ]
+    assert compare([a, b], [b, a])["changes"]
+    assert compare([a], [Call("lookup", {"key": 1})])["changes"][0]["paths"] == ["/key"]
+    assert compare([a], [a])["changes"] == []
+
+
+@pytest.mark.parametrize("invalid", [
+    '{}', '{"tool_calls":null}', '{"tool_calls":[{"name":"pay"}]}',
+    '{"tool_calls":[{"function":{"name":"pay","arguments":"oops"}}]}',
+    '{"tool_calls":[],"tool_calls":[]}', '{"tool_calls":[true]}',
+    '{"role":"assistant","content":[{"type":"unknown"}]}',
+])
+def test_diff_malformed_input_never_passes(invalid, tmp_path):
+    path = tmp_path / "trace.json"
+    path.write_text(invalid)
+    with pytest.raises(SystemExit) as exc:
+        main(["diff", str(path), str(path)])
+    assert exc.value.code == 2

@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Compare recorded tool calls locally with `python -m replayd diff`. Use `--demo` for synthetic traces, `--json` for automation and `--fail-on-change` for CI.
+- Opt into `replayd run --fail-on-empty` when a CI job must exercise at least one case. Missing source runs now give a fixture error and exit 2.
+- Run the refund example without touching existing capture data.
+
 ## [0.1.3] - 2026-06-03
 
 ### Added

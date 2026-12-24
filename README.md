@@ -1,33 +1,69 @@
 # replayd
 
-**Regression tests for tool-calling AI agents.** Save a failed run, replay the input against your updated agent and check the actions it takes.
+**Diff tool calls and regression-test AI agents in Python.** Compare two saved traces offline, or rerun a failed input against a new agent and check its actions.
 
 [![Tests](https://github.com/TaimoorKhan10/replayd/actions/workflows/tests.yml/badge.svg)](https://github.com/TaimoorKhan10/replayd/actions/workflows/tests.yml)
 [![PyPI](https://img.shields.io/pypi/v/replayd)](https://pypi.org/project/replayd/)
 [![Python](https://img.shields.io/badge/python-3.10%2B-blue)](https://pypi.org/project/replayd/)
 [![License](https://img.shields.io/badge/license-MIT-green)](https://github.com/TaimoorKhan10/replayd/blob/main/LICENSE)
 
-A customer asks for a $1,200 refund. Anything over $500 needs human review. Both versions of the agent give the same reply.
+![In this simulated example the agent skips a policy check, refunds $1,200 instead of $120 and adds a receipt.](https://raw.githubusercontent.com/TaimoorKhan10/replayd/main/assets/refund-diff.svg)
 
-```text
-[FAIL] Request received.  approve_refund(amount=1200)
-[PASS] Request received.  escalate(amount=1200)
+## Try a trace diff
+
+Run this from a terminal with Git and Python 3.10+. No install, API key or model call is needed.
+
+```bash
+git clone https://github.com/TaimoorKhan10/replayd.git
+cd replayd
+python -m replayd diff --demo
 ```
 
-A test that compares the replies misses the bug. replayd checks the recorded tool calls, their arguments and their order. The core has no runtime dependencies.
+```text
+Tool calls: 3 -> 3
+- check_policy  #2
+~ issue_refund  #3 -> #2  /amount
++ send_receipt  #3
+```
 
-## Run the example
+The same number of tools ran. One check disappeared, the amount changed and the agent added a receipt. The diff prints tool names and changed argument paths. Values in the illustration come from the synthetic example and stay out of the CLI report.
 
-From a checkout, run these commands with Python 3.10 or newer.
+### Compare your own traces
+
+```bash
+python -m replayd diff before.json after.json
+python -m replayd diff before.json after.json --json --fail-on-change
+```
+
+Each input is a JSON object. A minimal example looks like this.
+
+```json
+{"tool_calls": [{"name": "issue_refund", "arguments": {"amount": 120}}]}
+```
+
+Use a replayd run, a Control Tower trace with `input` arguments, an OpenAI Chat Completions assistant message with function `tool_calls`, or an Anthropic assistant message with `tool_use` blocks. Provider messages show what the model requested. Only a trace recorded at execution can confirm what ran.
+
+Diff compares ordered tool names and arguments. It ignores results, IDs and reply text. Identical calls anchor the comparison. Reordering can appear as a removal and addition. Positions start at 1, and field paths use JSON Pointer syntax. Check tool names and field names for sensitive information before sharing reports.
+
+By default a valid diff exits 0. Use `--fail-on-change` for exit 1 on any difference, including an intended improvement. Invalid input exits 2.
+
+> **Version note** — The diff command and `--fail-on-empty` are available in this checkout. The 0.1.3 PyPI release supports the original capture and replay API.
+
+## Test a policy by replaying a run
+
+A second example checks that an agent escalates refunds above $500. Run it from the checkout with simulated tools and temporary storage.
 
 ```bash
 python -m pip install -e .
 python examples/basic_example.py
 ```
 
-You can also install with `python -m pip install replayd` and run the [standalone example](https://github.com/TaimoorKhan10/replayd/blob/main/examples/basic_example.py). It uses simulated tools and temporary storage. No API key or payment service is involved.
+```text
+[FAIL] Request received.  approve_refund(amount=1200)
+[PASS] Request received.  escalate(amount=1200)
+```
 
-## Turn a failure into a test
+### Turn a failure into a test
 
 Run this snippet alongside `basic_example.py`. The check rejects the original approval, catches an agent that silently drops the request and requires the correct amount on the escalation.
 
@@ -59,11 +95,10 @@ The snippet saves the case in `.replayd/` under the current working directory. T
 From that same directory, replay all saved cases against an importable Python callable. This Bash example checks that the suite has at least one case.
 
 ```bash
-python -c 'from replayd import Replayd; raise SystemExit(0 if Replayd().list_tests() else "No saved cases")' &&
-  PYTHONPATH=. replayd run --agent basic_example:fixed_agent
+PYTHONPATH=. replayd run --agent basic_example:fixed_agent --fail-on-empty
 ```
 
-Switch to `basic_example:buggy_agent` to see the check fail. The CLI exits **1** if a case fails and **0** if all pass or the suite is empty. Make the job a required check to block merges on failure.
+Switch to `basic_example:buggy_agent` to see the check fail. A failed case exits **1**. Empty suites exit **0** by default and **1** with `--fail-on-empty`. Make the job a required check to block merges on failure.
 
 **A clean runner needs both files.** Each `.replayd/tests/<id>.json` references a `.replayd/runs/<run_id>.json` containing the input. Generate synthetic cases in the job with the capture snippet above, or restore reviewed, sanitized pairs. Keep raw production data private. Use `--storage DIR` to select another suite.
 
