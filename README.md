@@ -22,6 +22,8 @@ python -S -m replayd flight retry.flight.json --baseline lookup.flight.json --ht
 
 Open `review.html` and select **Repeats**. The tracker sees one write in the baseline, two in the candidate and zero during playback. [Python SDK, async capture and CI budgets](docs/flight.md) · [Reproduction](examples/flight_demo.py). Flight files contain raw payloads. [Export only call timing for Runspan](docs/flight.md#share-timing-without-payloads) before sharing a timeline.
 
+**Framework examples** · [OpenAI Agents SDK with scripted model turns](docs/flight.md#openai-agents-sdk) · [MCP tool failures and offline playback](docs/flight.md#mcp-tool-calls)
+
 ### What if the lookup is stale?
 
 [Run the timeout experiment](benchmarks/stale_reads). In 13 deterministic schedules, checking a replica before retrying still produced seven duplicate writes. Four appeared **after the controller returned**. Compare blind retry, read-back and a stable idempotency key, then shorten key retention to see where protection fails.

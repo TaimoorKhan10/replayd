@@ -95,3 +95,27 @@ python -m examples.agents_sdk
 The SDK's [ScriptedModel](https://openai.github.io/openai-agents-python/testing/) supplies two fixed turns. The real runner dispatches a preview tool and feeds the result into the second turn. The example checks that returned evidence, then tries to replay a request for a different build. Tracing is disabled. No model key or live provider is needed. This exercises tool wiring and playback behavior, not a model's choice of tools.
 
 Place `@boundary(io)` immediately above the function and below the framework decorator. Use `@function_tool(failure_error_function=None)` to stop the runner on a mismatch. In SDK 0.30.0 the runner raises `UserError`. Check that its `__cause__` is a `Mismatch` and propagate unrelated errors. Keep clients and credentials outside the bound parameters. All parameters, including defaults, become part of the recorded request. Use ordinary synchronous or asynchronous functions with explicit JSON-compatible parameters and a single JSON result. Generators, variadic positional arguments and instance methods with a non-JSON receiver are unsupported.
+
+## MCP tool calls
+
+An MCP server can return an error as a normal response. Wrapping the request without inspecting the result can make a failed tool look successful. The [MCP adapter](../replayd/mcp_tools.py) checks the response inside the recorded boundary. It turns a tool error into a generic `RuntimeError`, omits its body and counts the failure in `replayd flight --max-failures 0`.
+
+From a fresh Python 3.12 environment at the repository root:
+
+```sh
+python -m pip install 'mcp==2.4.1'
+python -m examples.mcp_playback
+```
+
+The [example](../examples/mcp_playback.py) starts a local in-memory server, rejects an invalid build and publishes one valid build. It closes the client before replaying both outcomes, then checks that the server handled only the original attempts. No port, credentials, model or remote server is required. The SDK is optional. Calling the adapter on a saved recording only needs replayd.
+
+```python
+from replayd.mcp_tools import call_mcp
+
+async def publish(io, client=None):
+    return await call_mcp(io, "preview", "publish", {"build": 17}, client=client)
+```
+
+Use a connected client with `Flight()`. With a `Playback` reader, omit the client. A different server alias, name or argument object causes a mismatch. Choose a stable alias for each deployment and tool contract. The adapter cannot detect a changed endpoint hidden behind the same alias.
+
+Successful results contain a list of text strings under `text` and a JSON value under `structured`. Tool inputs and both fields are captured in full. Use synthetic or sanitized data. Metadata and annotations are omitted. A response with non-text blocks raises `ValueError` after the call, which may already have changed state. This adapter records the final tool outcome only. It does not reproduce transport traffic, intermediate callbacks or remote side effects.

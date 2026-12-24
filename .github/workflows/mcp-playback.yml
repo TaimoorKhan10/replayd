@@ -1,0 +1,27 @@
+name: In-process MCP playback
+on:
+  push:
+    branches: [main]
+    paths: ['replayd/**', 'examples/mcp_playback.py', 'tests/test_mcp_tools.py', '.github/workflows/mcp-playback.yml']
+  pull_request:
+    paths: ['replayd/**', 'examples/mcp_playback.py', 'tests/test_mcp_tools.py', '.github/workflows/mcp-playback.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  playback:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: "3.12"
+      - name: Check the adapter without installing the SDK
+        run: python -S -m unittest discover -s tests -p test_mcp_tools.py -v
+      - name: Install the optional MCP SDK
+        run: python -m pip install 'mcp==2.4.1'
+      - name: Verify in-memory server effects and playback after client shutdown
+        run: python -m examples.mcp_playback
