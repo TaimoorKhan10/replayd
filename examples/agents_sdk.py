@@ -2,6 +2,7 @@
 import asyncio
 
 from agents import Agent, RunConfig, Runner, function_tool
+from agents.exceptions import UserError
 from agents.testing import ScriptedModel, assistant_message, function_call
 
 from replayd.boundary import boundary
@@ -47,8 +48,10 @@ async def main():
         raise AssertionError("playback changed the result or invoked the handler")
     try:
         await exercise(Playback(snapshot), effects, 18)
-    except Mismatch:
-        pass
+    except UserError as exc:
+        # The SDK wraps tool errors and preserves the original cause.
+        if not isinstance(exc.__cause__, Mismatch):
+            raise
     else:
         raise AssertionError("changed arguments must abort")
     if effects:
