@@ -7,6 +7,8 @@
 [![Python](https://img.shields.io/badge/python-3.10%2B-blue)](https://pypi.org/project/replayd/)
 [![License](https://img.shields.io/badge/license-MIT-green)](https://github.com/TaimoorKhan10/replayd/blob/main/LICENSE)
 
+[Inspect a duplicate write](https://runspan.publicmug1.chatgpt.site/flight.html) · [Explore 120 scripted releases](https://runspan.publicmug1.chatgpt.site/releases.html) · [Reproduce the benchmark](benchmarks/release_checks)
+
 ## Replay the decision without repeating the write
 
 A request times out after the server saves a post. Both agents say it worked. One checks the tracker first. The other posts twice. [Flight recorder](docs/flight.md) captures model and tool boundaries, returns recorded outcomes during playback and pinpoints the first decision that changed.
@@ -19,6 +21,10 @@ python -S -m replayd flight retry.flight.json --baseline lookup.flight.json --ht
 ```
 
 Open `review.html` and select **Repeats**. The tracker sees one write in the baseline, two in the candidate and zero during playback. [Python SDK, async capture and CI budgets](docs/flight.md) · [Reproduction](examples/flight_demo.py). Flight files contain raw payloads. Use synthetic data for sharing.
+
+## When a passing test belongs to the wrong build
+
+In a [controlled experiment](benchmarks/release_checks), 84 of 120 scripted releases were invalid. Accepting any passing public test let 54 bad releases through. Matching the tested build to a single production receipt cut that to 9, but also blocked 15 valid releases instead of 6. The [case explorer](https://runspan.publicmug1.chatgpt.site/releases.html) shows the requests, results and deployed artifact for each decision.
 
 ## Check agent traces in GitHub Actions
 

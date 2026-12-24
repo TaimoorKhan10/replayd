@@ -9,7 +9,7 @@ python -S -m examples.flight_demo
 python -S -m replayd flight retry.flight.json --baseline lookup.flight.json --html review.html --names
 ```
 
-Open `review.html` locally. Select **Repeats** to see the second post. In this deterministic fixture, the simulated tracker confirms one write for lookup and two for retry. Both offline playbacks make zero writes. In a real trace, two requests do not establish two effects.
+Open `review.html` locally or [try the synthetic walkthrough](https://runspan.publicmug1.chatgpt.site/flight.html). Select **Repeats** to see the second post. In this deterministic fixture, the simulated tracker confirms one write for lookup and two for retry. Both offline playbacks make zero writes. In a real trace, two requests do not establish two effects.
 
 ```bash
 python -S -m replayd flight retry.flight.json --max-repeats 0 --json
@@ -52,6 +52,10 @@ assert outbox == ["ready"]
 `live.save("session.flight.json", include_payloads=True)` stores **raw input and output** for playback. Use sanitized data, restrict file access and keep recordings outside source control. A handler can already have changed external state if its return value fails validation. Never retry a write solely because recording failed. Use `Playback.open("session.flight.json")` to read it. File limits are 8 MiB and 1,000 calls. New files request mode 0600 on POSIX.
 
 CLI JSON and HTML omit argument values, argument keys, returned payloads and exception messages. By default, consistent aliases replace names across the pair. Use `--names` only with safe labels. Timing, usage, event order, outcomes and repetition can still be sensitive. HTML contains no external dependencies. Inspect it before sharing.
+
+## How much time overlaps?
+
+[Runspan](https://runspan.publicmug1.chatgpt.site/) reads compact flight files and groups instrumented model boundaries separately from tools. Choose **replayd flight** for a timing example. To work offline, use the [local Python profiler](https://github.com/TaimoorKhan10/agentops-control-tower/tree/master/runspan) or download the standalone browser build before opening a recording.
 
 ## Reading a comparison
 

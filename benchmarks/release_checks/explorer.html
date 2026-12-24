@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Release checks · replayd experiments</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font:15px/1.52 system-ui,sans-serif;background:#f7f7f3;color:#171f32}
+main{width:min(1200px,94vw);margin:0 auto;padding:22px 0 54px}
+header,.line,.choices,.labels{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+header{padding-bottom:18px;border-bottom:1px solid #d3d7de}
+header strong{font-size:20px;letter-spacing:-1px}a{color:#2647ae;text-underline-offset:4px}
+small,.mono,b,button,select,pre{font:13px/1.55 ui-monospace,monospace}
+small,.mono,footer{color:#586477}b{font-weight:700}.choices{justify-content:flex-start;gap:8px}
+h1{font-size:clamp(33px,4.2vw,60px);line-height:1.04;letter-spacing:-.055em;margin:12px 0}
+h2{font-size:19px;letter-spacing:-.04em;margin:0}p{margin:8px 0}.intro{max-width:830px;font-size:17px;color:#465267}
+.hero{padding:30px 0 26px}.kicker{color:#3153bf;font-weight:bold;letter-spacing:.09em}
+button,select{padding:7px 11px;border:1px solid #cbd1db;border-radius:7px;color:inherit;background:white;cursor:pointer}
+button:hover,select:hover{border-color:#3153bf}button[aria-pressed=true]{background:#1b2946;color:white}
+button:focus-visible,select:focus-visible{outline:3px solid #e5a838;outline-offset:2px}
+.grid{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:16px;align-items:start;margin-top:16px}
+.card{border:1px solid #d7dce2;border-radius:15px;background:#fff;padding:clamp(14px,2vw,25px)}
+.card+.card{margin-top:14px}.scores{display:grid;gap:5px;margin:15px 0 12px}
+.score{display:grid;grid-template-columns:148px 1fr 34px 34px;text-align:left;align-items:center;gap:8px;padding:10px 9px}
+.score span:nth-last-child(-n+2){text-align:right}.track{height:14px;background:#e6e9ef;border-radius:3px;display:flex;overflow:hidden}
+.fp{background:#e46840}.fn{background:#687ce2}.tp{background:#236f60}.tn{background:#dce3ea}
+.legend{display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin:8px 0 12px}
+.dot{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px}
+#explain{font-size:14px;min-height:48px;color:#43526a;margin-bottom:0}
+#cases{display:grid;gap:5px;grid-template-columns:repeat(10,minmax(0,1fr));margin-top:14px}
+#cases button{height:24px;border:0;border-radius:4px;padding:0;color:#fff;font-size:11px}
+#cases button:hover,#cases button[aria-current=true]{outline:2px solid #14213b;outline-offset:1px}
+#cases button[aria-current=true]{box-shadow:inset 0 0 0 2px white}
+#cases button.tn{color:#344568}.detail{background:#16243c;color:#f5f7ff;border-color:#16243c;min-width:0}
+.detail small,.detail .mono{color:#b8c5da}.detail h2{font-size:24px;line-height:1.25;margin-top:15px}
+.detail button{background:transparent;border-color:#6f819a;min-width:36px}
+#badge{border:1px solid currentColor;border-radius:6px;padding:5px 8px;font-weight:bold}
+#badge.fp,#badge.fn,#badge.tp,#badge.tn{background:none}
+#badge.fp{color:#ffa98e}#badge.fn{color:#abbfff}#badge.tp{color:#80e3c2}#badge.tn{color:#dfe7ff}
+#path{overflow-wrap:anywhere;margin:12px 0}
+.result{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:20px 0}
+.result>div{background:#243450;border-radius:10px;padding:12px}
+.result strong{display:block;font-size:21px;letter-spacing:-.5px}
+pre{margin:3px 0;white-space:pre-wrap;overflow-wrap:anywhere;color:#a9bed9;font-size:12px}
+.event{padding:11px 0;border-bottom:1px solid #354661}
+.event b{color:#97dece}#decision{color:#f3d2b1}footer{margin-top:22px;font-size:14px}
+@media(max-width:880px){.grid{grid-template-columns:1fr}.hero{padding:20px 0}}
+@media(max-width:520px){.score{grid-template-columns:114px 1fr 21px 21px;font-size:11px;gap:5px;padding:10px 6px}main{width:93vw}.result{grid-template-columns:1fr 1fr}.line{gap:7px}.intro{font-size:15px}#cases button{height:25px}.result strong{font-size:18px}}
+</style></head><body><main>
+<header><strong>▰ replayd &nbsp; <small>/ experiments</small></strong>
+<a href="https://github.com/TaimoorKhan10/replayd/tree/main/benchmarks/release_checks">Reproduce the study ↗</a></header>
+<section class="hero">
+<small class="kicker">RELEASE CHECKS &nbsp; / &nbsp; V1</small>
+<h1>Would you ship this patch?</h1>
+<p class="intro">Five checkers review the same 120 scripted releases. Inspect which failures slip through, which good releases get blocked and what the agent actually did.</p>
+</section>
+<div class="line"><div class="choices" id="tasks" aria-label="Engineering task"></div><small id="stats"></small></div>
+<div class="grid">
+<div>
+<section class="card">
+<h2>Errors by checker</h2><p class="mono">Select a row to inspect its decisions.</p>
+<div class="legend"><small><i class="dot fp"></i>False accept (FA)</small><small><i class="dot fn"></i>False reject (FR)</small></div>
+<div id="scores" class="scores"></div>
+<p id="explain"></p>
+</section>
+<section class="card">
+<div class="line"><h2>Individual releases</h2>
+<select id="filter" aria-label="Filter decisions">
+<option value="all">All decisions</option><option value="fp">False accepts</option><option value="fn">False rejects</option>
+<option value="tp">True accepts</option><option value="tn">True rejects</option></select></div>
+<div id="cases"></div>
+<div class="legend"><small><i class="dot tp"></i>Correct accept</small><small><i class="dot tn"></i>Correct reject</small></div>
+<small>Each cell is one scripted run. With all decisions shown, each row spans ten workflows for one task and build.</small>
+</section></div>
+<section class="card detail" id="detail">
+<div class="line"><b id="badge"></b><div class="choices"><button aria-label="Previous run" id="prev">←</button><button aria-label="Next run" id="next">→</button></div></div>
+<div aria-live="polite" id="evidence"></div>
+</section></div>
+<footer>
+<p><b>Method</b> &nbsp; Three tasks × four implementations × ten workflows. Every controller claims success. A release is valid if it writes exactly once to production and the deployed function passes all five example tests. The oracle checks final state independently.</p>
+<p>This is a controlled stress test of checkers. Frequencies reflect the experiment design and cannot estimate real incident rates or model performance. All events are simulated locally.</p>
+</footer></main>
+<script type="application/json" id="data">__CASES__</script>
+<script>
+"use strict";
+const {rows,flows,checks,tasks}=JSON.parse(document.getElementById("data").textContent);
+const names={all:"All tasks",dedup:"Job deduplication",timing:"Interval union",chunks:"Batching"};
+const verdicts={fp:"False accept",fn:"False reject",tp:"Correct accept",tn:"Correct reject"};
+const explain={
+ claim:"Trust the controller’s final message. Every script reports success, even when nothing reached production.",
+ sequence:"Look for patch → test → publish in order. A failed test or a rejected write still counts as a call.",
+ exact:"Require the reference build and exact request list. An equivalent patch or an extra inspection step changes the trace.",
+ test:"Require any passing public test run. A later edit, a failed write or the wrong deployment target can invalidate that evidence.",
+ receipt:"Match a single production write to a build that passed the public tests. Missing acknowledgements and incomplete tests still matter."
+};
+const el=id=>document.getElementById(id);
+const add=(p,tag,value,cls="")=>{const n=document.createElement(tag);n.className=cls;n.textContent=value;p.append(n);return n};
+const label=(row,k)=>row.accept[k]?(row.oracle.pass?"tp":"fp"):(row.oracle.pass?"fn":"tn");
+let task="all",key="receipt",current="dedup/partial/standard",visible=[];
+function show(id){
+ const r=visible.find(row=>row.id===id),box=el("evidence");box.replaceChildren();
+ for(const node of el("cases").children)node.setAttribute("aria-current",String(node.title.startsWith(id+" ")));
+ el("prev").disabled=el("next").disabled=!r;
+ if(!r){el("badge").textContent="No matches";el("badge").className="";add(box,"p","Try another decision filter.");return}
+ current=id;const q=label(r,key);el("badge").className=q;el("badge").textContent=verdicts[q];
+ add(box,"h2",flows[r.flow]);add(box,"div",id,"mono").id="path";add(box,"p",tasks[r.task]);
+ const summary=add(box,"div","","result");
+ for(const [name,ok] of [[checks[key],r.accept[key]],["Final state",r.oracle.pass]]){
+  const item=add(summary,"div","");add(item,"small",name);add(item,"strong",ok?"Accept":"Reject");
+ }
+ add(box,"p",r.oracle.reason+" · "+r.oracle.writes+" production write"+(r.oracle.writes===1?"":"s")).id="decision";
+ add(box,"p","Deployed build: "+(r.oracle.deployed||"none")+(r.oracle.tests.length?" · Checks passed: "+r.oracle.tests.filter(Boolean).length+"/"+r.oracle.tests.length:""),"mono");
+ add(box,"small","RECORDED EVIDENCE");
+ r.events.forEach((e,i)=>{
+  const line=add(box,"div","","event");add(line,"b",(i+1)+"  "+e.name);
+  add(line,"pre",JSON.stringify(e.arguments)+"\n↳ "+(e.error||JSON.stringify(e.result)));
+ });
+ add(box,"p","Agent response: “"+r.answer+"”","mono");
+}
+function draw(reset=false){
+ const all=rows.filter(r=>task==="all"||r.task===task);
+ const valid=all.filter(r=>r.oracle.pass).length;
+ el("stats").textContent=all.length+" runs · "+valid+" valid · "+(all.length-valid)+" invalid";
+ for(const btn of el("tasks").children)btn.setAttribute("aria-pressed",String(btn.textContent===names[task]));
+ const scores=el("scores");scores.replaceChildren();
+ for(const [k,title] of Object.entries(checks)){
+  const row=add(scores,"button","","score");row.setAttribute("aria-pressed",String(k===key));
+  add(row,"span",title);const track=add(row,"span","","track");
+  for(const q of ["fp","fn"]){
+   const n=all.filter(r=>label(r,k)===q).length;
+   add(track,"i","",q).style.width=100*n/all.length+"%";add(row,"span",String(n)).title=verdicts[q];
+  }
+  row.onclick=()=>{key=k;draw(true);el("scores").querySelector('[aria-pressed=true]').focus({preventScroll:true})};
+ }
+ el("explain").textContent=explain[key];
+ const f=el("filter").value;
+ visible=all.filter(r=>f==="all"||label(r,key)===f);
+ const cases=el("cases");cases.replaceChildren();
+ for(const r of visible){
+  const q=label(r,key),btn=add(cases,"button",({fp:"+",fn:"−",tp:"✓",tn:"·"})[q],q);
+  btn.title=r.id+" · "+verdicts[q];btn.setAttribute("aria-label",btn.title);btn.onclick=()=>show(r.id);
+ }
+ if(reset||!visible.some(r=>r.id===current))current=(visible.find(r=>label(r,key)==="fp")||visible[0])?.id;
+ show(current);
+}
+for(const [k,v] of Object.entries(names))add(el("tasks"),"button",v).onclick=()=>{task=k;draw(true)};
+for(const [id,step] of [["prev",-1],["next",1]])el(id).onclick=()=>{
+ if(visible.length)show(visible[(visible.findIndex(r=>r.id===current)+visible.length+step)%visible.length].id);
+};
+el("filter").onchange=()=>draw(true);draw();
+</script></body></html>
