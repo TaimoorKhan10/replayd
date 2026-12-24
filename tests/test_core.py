@@ -462,3 +462,88 @@ def test_required_sequence_standalone_criterion(tmp_path):
 
     results = rp.replay_all(agent=agent_correct)
     assert results[0].verdict == ReplayVerdict.PASS
+
+
+def _case(directory, **rules):
+    rp = Replayd(storage_dir=directory)
+    with rp.capture(input="synthetic") as run:
+        run.output = "done"
+    rp.mark_failed(run.id, reason="regression")
+    return rp.save_test(run.id, **rules)
+
+
+def _attempts(directory, *calls):
+    def agent(request, ctx):
+        for name, args in calls:
+            ctx.record_tool_call(name, args, {"status": "timeout"})
+        return "done"
+
+    # Reopen the suite so every assertion also tests serialization.
+    return Replayd(storage_dir=directory).replay_all(agent)[0]
+
+
+def test_duplicate_write_after_timeout(tmp_path):
+    _case(tmp_path, expected_action="post", max_calls={"post": 1})
+    assert not _attempts(tmp_path)
+    assert _attempts(tmp_path, ("post", {}), ("check", {}))
+    result = _attempts(tmp_path, ("post", {}), ("post", {"retry": True}))
+    assert not result
+    assert "post called 2 times (limit 1)" in result.reason
+
+
+def test_limits_without_other_rules(tmp_path):
+    _case(tmp_path, max_calls={"search": 2, "publish": 0})
+    assert _attempts(tmp_path)
+    assert _attempts(tmp_path, ("search", {}), ("search", {}))
+    result = _attempts(tmp_path, ("publish", {}), *[("search", {})] * 3)
+    assert not result
+    assert "search" in result.reason and "publish" in result.reason
+
+
+def test_call_limits_validate_on_save_and_load(tmp_path):
+    from replayd import TestCase
+
+    legacy = _case(tmp_path, expected_action="search").to_dict()
+    assert "max_calls" not in legacy
+    assert TestCase.from_dict(legacy).max_calls is None
+    for bad in ({}, {"x": -1}, {"x": False}, {"x": 1.5}, {" ": 0}, ["x"], {1: 0}):
+        with pytest.raises(ValueError, match="max_calls"):
+            _case(tmp_path, expected_action="search", max_calls=bad)
+        with pytest.raises(ValueError, match="max_calls"):
+            TestCase.from_dict(dict(legacy, max_calls=bad))
+
+
+def test_explicit_null_is_different_from_an_absent_key(tmp_path):
+    _case(tmp_path, expected_action="update", expected_action_args={"scope": None})
+    assert not _attempts(tmp_path, ("update", {}))
+    assert _attempts(tmp_path, ("update", {"scope": None, "other": 3}))
+
+
+def test_forbidden_argument_types(tmp_path):
+    _case(tmp_path, forbidden_actions=["update"],
+          forbidden_call_args={"scope": None, "flags": [{"allowed": True}]})
+    assert _attempts(tmp_path, ("update", {"flags": [{"allowed": True}]}))
+    assert _attempts(tmp_path, ("update", {"scope": None, "flags": [{"allowed": 1}]}))
+    assert not _attempts(tmp_path, ("update", {"scope": None, "flags": [{"allowed": True}]}))
+
+
+def test_boolean_and_number_constraints(tmp_path):
+    _case(tmp_path, expected_action="write", expected_action_args={"approved": True, "count": 0})
+    assert not _attempts(tmp_path, ("write", {"approved": 1, "count": 0}))
+    assert not _attempts(tmp_path, ("write", {"approved": True, "count": False}))
+    assert _attempts(tmp_path, ("write", {"approved": True, "count": 0.0}))
+
+
+def test_retry_example():
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    output = subprocess.check_output(
+        [sys.executable, "-S", "-m", "examples.retry_guard"], cwd=root, text=True
+    )
+    assert output.splitlines() == [
+        "[FAIL] Comment posted.  post_comment -> post_comment",
+        "[PASS] Comment posted.  post_comment -> find_comment",
+    ]

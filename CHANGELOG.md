@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Limit recorded tool attempts per replay with `max_calls`. The offline retry example catches a duplicate write after a lost response.
+- Distinguish missing keys from explicit nulls and booleans from numbers in expected and forbidden argument filters.
 - Compare recorded tool calls locally with `python -m replayd diff`. Use `--demo` for synthetic traces, `--json` for automation and `--fail-on-change` for CI.
 - Opt into `replayd run --fail-on-empty` when a CI job must exercise at least one case. Missing source runs now give a fixture error and exit 2.
 - Run the refund example without touching existing capture data.

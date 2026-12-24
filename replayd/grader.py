@@ -20,6 +20,7 @@ if any violation is found, the semantic check is skipped.
 
 from __future__ import annotations
 
+from collections import Counter
 import json
 import os
 from typing import Any
@@ -57,6 +58,24 @@ def grade(
     return structural
 
 
+def _same_value(actual: Any, expected: Any) -> bool:
+    """Compare JSON values without treating booleans as the numbers 0 and 1."""
+    if isinstance(expected, bool) or isinstance(actual, bool):
+        return actual is expected
+    if isinstance(expected, dict):
+        return (isinstance(actual, dict) and actual.keys() == expected.keys()
+                and _matches(actual, expected))
+    if isinstance(expected, list):
+        return (isinstance(actual, list) and len(actual) == len(expected)
+                and all(_same_value(a, b) for a, b in zip(actual, expected)))
+    return actual == expected
+
+
+def _matches(arguments: dict, required: dict) -> bool:
+    # Missing keys must never satisfy an explicit null constraint.
+    return all(k in arguments and _same_value(arguments[k], v) for k, v in required.items())
+
+
 def _grade_structural(test: TestCase, run: CapturedRun) -> GradeResult:
     called_names = {tc.name for tc in run.tool_calls}
 
@@ -72,7 +91,7 @@ def _grade_structural(test: TestCase, run: CapturedRun) -> GradeResult:
             # every key/value pair in forbidden_call_args.
             matching = [
                 tc for tc in matching
-                if all(tc.arguments.get(k) == v for k, v in test.forbidden_call_args.items())
+                if _matches(tc.arguments, test.forbidden_call_args)
             ]
         if matching:
             violations.append(forbidden)
@@ -84,6 +103,16 @@ def _grade_structural(test: TestCase, run: CapturedRun) -> GradeResult:
             joined = ", ".join(f"'{v}'" for v in violations)
             reason = f"Forbidden actions called during replay: {joined}."
         return GradeResult(verdict=ReplayVerdict.FAIL, reason=reason)
+
+    # Count attempts across the whole replay, including failed calls and retries.
+    if test.max_calls:
+        counts = Counter(tc.name for tc in run.tool_calls)
+        excess = [
+            f"{name} called {counts[name]} times (limit {limit})"
+            for name, limit in sorted(test.max_calls.items()) if counts[name] > limit
+        ]
+        if excess:
+            return GradeResult(ReplayVerdict.FAIL, "Call limit exceeded: " + ", ".join(excess))
 
     # 2. Expected action check — tool must be called, and if expected_action_args
     #    is set, at least one call must match all those argument key/value pairs.
@@ -100,7 +129,7 @@ def _grade_structural(test: TestCase, run: CapturedRun) -> GradeResult:
             arg_matches = [
                 tc for tc in run.tool_calls
                 if tc.name == test.expected_action
-                and all(tc.arguments.get(k) == v for k, v in test.expected_action_args.items())
+                and _matches(tc.arguments, test.expected_action_args)
             ]
             if not arg_matches:
                 return GradeResult(

@@ -100,6 +100,7 @@ class Replayd:
         required_sequence: list[str] | None = None,
         grader_prompt: str | None = None,
         forbidden_call_args: dict | None = None,
+        max_calls: dict[str, int] | None = None,
     ) -> TestCase:
         """
         Convert a failed run into a replayable regression test.
@@ -127,6 +128,11 @@ class Replayd:
             tool only triggers FAIL when its arguments contain every key/value
             pair in this dict.
 
+        max_calls:
+            Maximum recorded attempts per tool in one replay, including retries.
+            Pair a limit of 1 with expected_action to require exactly one call.
+            Limits are graded after execution and cannot prevent side effects.
+
         grader_prompt:
             LLM-as-judge prompt for policy or reasoning failures. Requires
             pip install replayd[semantic] and ANTHROPIC_API_KEY.
@@ -137,10 +143,10 @@ class Replayd:
                 f"Run {run_id} has not been marked as failed. "
                 "Call mark_failed() before save_test()."
             )
-        if not forbidden_actions and not expected_action and not grader_prompt and not required_sequence:
+        if not any((forbidden_actions, expected_action, grader_prompt, required_sequence, max_calls)):
             raise ValueError(
                 "Provide at least one of: forbidden_actions, expected_action, "
-                "required_sequence, grader_prompt."
+                "required_sequence, grader_prompt, max_calls."
             )
 
         test = TestCase(
@@ -154,6 +160,7 @@ class Replayd:
             grader_prompt=grader_prompt,
             created_at=utcnow(),
             forbidden_call_args=forbidden_call_args,
+            max_calls=max_calls,
         )
         self._storage.save_test(test)
         return test

@@ -7,15 +7,38 @@
 [![Python](https://img.shields.io/badge/python-3.10%2B-blue)](https://pypi.org/project/replayd/)
 [![License](https://img.shields.io/badge/license-MIT-green)](https://github.com/TaimoorKhan10/replayd/blob/main/LICENSE)
 
-![In this simulated example the agent skips a policy check, refunds $1,200 instead of $120 and adds a receipt.](https://raw.githubusercontent.com/TaimoorKhan10/replayd/main/assets/refund-diff.svg)
+## Catch a duplicate write after a timeout
 
-## Try a trace diff
+A tracker saves a comment but the response gets lost. One agent retries immediately. Another checks the tracker first. Both tell the user the comment was posted.
 
-Run this from a terminal with Git and Python 3.10+. No install, API key or model call is needed.
+Run the [in-memory reproduction](https://github.com/TaimoorKhan10/replayd/blob/main/examples/retry_guard.py) with Python 3.10+ from a checkout. It uses temporary storage and needs no API key, network service or installed dependencies.
 
 ```bash
 git clone https://github.com/TaimoorKhan10/replayd.git
 cd replayd
+python -S -m examples.retry_guard
+```
+
+```text
+[FAIL] Comment posted.  post_comment -> post_comment
+[PASS] Comment posted.  post_comment -> find_comment
+```
+
+Require one recorded write and reject a second attempt, even if its arguments change.
+
+```python
+rp.save_test(run.id, expected_action="post_comment", max_calls={"post_comment": 1})
+```
+
+The limit counts calls across one replay, including attempts recorded as timeouts. It runs **after execution**. Use test doubles for writes and check the resulting state separately. In a real system, a lookup can race with another writer or return stale data.
+
+> Use the current checkout for both capture and replay. Older versions, including the 0.1.3 package, ignore the new `max_calls` field in saved tests.
+
+## Try a trace diff
+
+To inspect a change without executing an agent, run the synthetic trace comparison from the same checkout.
+
+```bash
 python -m replayd diff --demo
 ```
 
@@ -26,7 +49,7 @@ Tool calls: 3 -> 3
 + send_receipt  #3
 ```
 
-The same number of tools ran. One check disappeared, the amount changed and the agent added a receipt. The diff prints tool names and changed argument paths. Values in the illustration come from the synthetic example and stay out of the CLI report.
+The same number of tools ran. One check disappeared, the amount changed and the agent added a receipt. The diff prints tool names and changed argument paths. Argument values stay out of the CLI report. [See the annotated example](https://github.com/TaimoorKhan10/replayd/blob/main/assets/refund-diff.svg).
 
 ### Compare your own traces
 
@@ -51,7 +74,7 @@ By default a valid diff exits 0. Use `--fail-on-change` for exit 1 on any differ
 
 ## Test a policy by replaying a run
 
-A second example checks that an agent escalates refunds above $500. Run it from the checkout with simulated tools and temporary storage.
+This example checks that an agent escalates refunds above $500. Run it from the checkout with simulated tools and temporary storage.
 
 ```bash
 python -m pip install -e .
@@ -117,7 +140,10 @@ Replay calls `agent(input, run_ctx)` again with the original input. Use test dou
 | `forbidden_actions` with optional `forbidden_call_args` | Reject matching calls, optionally limited to particular arguments. |
 | `expected_action` with optional `expected_action_args` | Require at least one call with the specified key-value pairs. |
 | `required_sequence=["validate", "submit"]` | Require both tools. The first validation must precede the first submission. Other calls may occur between them. |
+| `max_calls={"post_comment": 1}` | Allow at most one recorded attempt. A zero limit forbids all attempts. |
 | `grader_prompt` | Ask an optional Anthropic judge to evaluate the replay after structural checks pass. |
+
+Argument filters match a subset of top-level keys. A missing key differs from explicit JSON `null`. Booleans differ from numbers, including in nested objects and lists. Nested values must match in full.
 
 For semantic grading, install `replayd[semantic]` and set `ANTHROPIC_API_KEY`. This sends the failure reason, grading criteria, replay output and tool-call summary to Anthropic. Structural grading runs locally.
 

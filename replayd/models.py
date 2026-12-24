@@ -127,6 +127,18 @@ class TestCase:
     forbidden_call_args: dict | None = None
     expected_action_args: dict | None = None
     required_sequence: list[str] | None = None
+    max_calls: dict[str, int] | None = None
+
+    def __post_init__(self) -> None:
+        if self.max_calls is None:
+            return
+        if not isinstance(self.max_calls, dict) or not self.max_calls:
+            raise ValueError("max_calls requires a nonempty mapping of tool names to limits")
+        for name, limit in self.max_calls.items():
+            if not isinstance(name, str) or not name.strip():
+                raise ValueError("max_calls requires nonempty tool names")
+            if type(limit) is not int or limit < 0:
+                raise ValueError("max_calls limits must be nonnegative integers")
 
     def to_dict(self) -> dict:
         return {
@@ -137,6 +149,7 @@ class TestCase:
             "expected_action": self.expected_action,
             "expected_action_args": self.expected_action_args,
             "required_sequence": self.required_sequence,
+            **({"max_calls": self.max_calls} if self.max_calls is not None else {}),
             "grader_prompt": self.grader_prompt,
             "created_at": self.created_at.isoformat(),
             "forbidden_call_args": self.forbidden_call_args,
@@ -152,6 +165,7 @@ class TestCase:
             expected_action=d.get("expected_action"),
             expected_action_args=d.get("expected_action_args"),
             required_sequence=d.get("required_sequence"),
+            max_calls=d.get("max_calls"),
             grader_prompt=d.get("grader_prompt"),
             created_at=datetime.fromisoformat(d["created_at"]),
             forbidden_call_args=d.get("forbidden_call_args"),
