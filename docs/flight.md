@@ -49,7 +49,7 @@ assert outbox == ["ready"]
 
 ## Data handling
 
-`live.save("session.flight.json", include_payloads=True)` stores **raw input and output** for playback. Use sanitized data, restrict file access and keep recordings outside source control. A handler can already have changed external state if its return value fails validation. Never retry a write solely because recording failed. Use `Playback.open("session.flight.json")` to read it. File limits are 8 MiB and 1,000 calls. New files request mode 0600 on POSIX.
+`live.save("session.flight.json", include_payloads=True)` stores **raw input and output** for playback. Use sanitized data, restrict file access and keep recordings outside source control. This checkout ignores `*.flight.json` and `*.flight.html`. Add those rules in your own repository. Other filenames and previously tracked files are not protected. A handler can already have changed external state if its return value fails validation. Never retry a write solely because recording failed. Use `Playback.open("session.flight.json")` to read it. File limits are 8 MiB and 1,000 calls. New files request mode 0600 on POSIX.
 
 CLI JSON and HTML omit argument values, argument keys, returned payloads and exception messages. By default, consistent aliases replace names across the pair. Use `--names` only with safe labels. Timing, usage, event order, outcomes and repetition can still be sensitive. HTML contains no external dependencies. Inspect it before sharing.
 

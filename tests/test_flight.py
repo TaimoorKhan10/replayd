@@ -51,6 +51,15 @@ class FlightTests(unittest.TestCase):
             with self.assertRaises(Mismatch):
                 Playback(f.snapshot()).call("go", {"b": val, "a": [1]})
 
+    def test_disk_playback_preserves_result_order(self):
+        f = Flight()
+        f.call("schema", {"x": 1, "a": 2}, lambda: {"z": 0, "a": {"y": 1, "b": 2}})
+        f.save(self.file, include_payloads=True)
+        with Playback.open(self.file) as reader:
+            result = reader.call("schema", {"a": 2, "x": 1})
+        self.assertEqual(list(result), ["z", "a"])
+        self.assertEqual(list(result["a"]), ["y", "b"])
+
     def test_repeated_io_in_order(self):
         f = Flight()
         for i in (4, 9):

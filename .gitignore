@@ -25,6 +25,12 @@ examples/commerce_route/.replayd/*
 examples/commerce_route/.replayd/tests/*
 !examples/commerce_route/.replayd/tests/*.json
 
+# Flight files store raw arguments and results. Keep generated reports local.
+*.flight.json
+*.flight.html
+/review.html
+/flight.html
+
 # Environment variables — never commit secrets
 .env
 .env.*

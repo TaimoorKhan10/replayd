@@ -27,6 +27,39 @@ jobs:
       - name: Run tests
         run: pytest tests/test_core.py tests/test_examples.py tests/test_instrumentation.py tests/test_cli.py tests/test_flight.py -v
 
+  wheel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: "3.12"
+      - name: Exercise installed wheel and HTML report outside the checkout
+        run: |
+          python -m pip wheel --no-deps --wheel-dir "$RUNNER_TEMP/wheels" .
+          python -m venv "$RUNNER_TEMP/clean"
+          source "$RUNNER_TEMP/clean/bin/activate"
+          python -m pip install --no-index --no-deps "$RUNNER_TEMP"/wheels/*.whl
+          mkdir "$RUNNER_TEMP/flight-review"
+          cp examples/flight_demo.py "$RUNNER_TEMP/flight-review/"
+          cd "$RUNNER_TEMP/flight-review"
+          python -I flight_demo.py
+          replayd flight retry.flight.json --baseline lookup.flight.json --html review.html --json > report.json
+          python -I - <<'PY'
+          import json
+          from pathlib import Path
+          summary = json.loads(Path("report.json").read_text())
+          assert summary["first_difference"] == {"field": "name", "position": 3}
+          page = Path("review.html").read_text(encoding="utf-8")
+          assert "Flight review" in page and "__FLIGHT_DATA__" not in page
+          assert "Build verified" not in page
+          PY
+
   release-checks:
     runs-on: ubuntu-latest
     timeout-minutes: 5

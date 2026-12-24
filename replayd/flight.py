@@ -59,7 +59,9 @@ def _json(value, depth=0):
 
 def _copy(value):
     _json(value)
-    return _decode(_canonical(value))
+    # Keep insertion order for controllers that serialize or iterate results.
+    # Request identity is canonicalized separately when matching.
+    return _decode(json.dumps(value, allow_nan=False))
 
 
 def _request(kind, name, arguments):
@@ -182,7 +184,7 @@ class Flight:
         """Explicit opt-in. Raw recordings can contain credentials and private data."""
         if include_payloads is not True:
             raise ValueError("raw playback requires include_payloads=True")
-        content = _canonical(self.snapshot()) + "\n"
+        content = json.dumps(self.snapshot(), allow_nan=False, separators=(",", ":")) + "\n"
         if len(content.encode("utf-8")) > MAX_BYTES:
             raise ValueError("flight exceeds 8 MiB")
         write_new(path, content)
