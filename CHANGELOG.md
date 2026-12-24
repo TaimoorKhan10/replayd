@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Compare saved traces in GitHub Actions. The new composite action reports counts, supports a report-only mode and rejects invalid or fully empty comparisons.
 - Limit recorded tool attempts per replay with `max_calls`. The offline retry example catches a duplicate write after a lost response.
 - Distinguish missing keys from explicit nulls and booleans from numbers in expected and forbidden argument filters.
 - Compare recorded tool calls locally with `python -m replayd diff`. Use `--demo` for synthetic traces, `--json` for automation and `--fail-on-change` for CI.

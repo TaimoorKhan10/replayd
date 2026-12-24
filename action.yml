@@ -1,0 +1,39 @@
+name: replayd trace diff
+description: Compare recorded agent tool calls and report counts in the job summary.
+author: Taimoor Khan
+branding:
+  color: green
+  icon: git-pull-request
+inputs:
+  before:
+    description: Baseline trace JSON path relative to the workspace
+    required: true
+  after:
+    description: Candidate trace JSON path relative to the workspace
+    required: true
+  fail-on-change:
+    description: Fail the step on any tool call change
+    default: "true"
+outputs:
+  changed:
+    description: Whether any recorded calls differ
+    value: ${{ steps.check.outputs.changed }}
+  added:
+    description: Number of added calls
+    value: ${{ steps.check.outputs.added }}
+  removed:
+    description: Number of removed calls
+    value: ${{ steps.check.outputs.removed }}
+  modified:
+    description: Number of calls with changed arguments
+    value: ${{ steps.check.outputs.modified }}
+runs:
+  using: composite
+  steps:
+    - id: check
+      shell: bash
+      env:
+        BEFORE_TRACE: ${{ inputs.before }}
+        AFTER_TRACE: ${{ inputs.after }}
+        FAIL_ON_CHANGE: ${{ inputs.fail-on-change }}
+      run: python -I -S "$GITHUB_ACTION_PATH/replayd/action.py"

@@ -7,15 +7,71 @@
 [![Python](https://img.shields.io/badge/python-3.10%2B-blue)](https://pypi.org/project/replayd/)
 [![License](https://img.shields.io/badge/license-MIT-green)](https://github.com/TaimoorKhan10/replayd/blob/main/LICENSE)
 
-## Catch a duplicate write after a timeout
+## Check agent traces in GitHub Actions
 
-A tracker saves a comment but the response gets lost. One agent retries immediately. Another checks the tracker first. Both tell the user the comment was posted.
+An agent reports success but skips the tests. The [baseline](examples/baseline.json) calls three tools. The [candidate](examples/candidate.json) drops `run_tests` and changes the verification flag on `report`. The action reports the difference without printing tool names or argument values.
 
-Run the [in-memory reproduction](https://github.com/TaimoorKhan10/replayd/blob/main/examples/retry_guard.py) with Python 3.10+ from a checkout. It uses temporary storage and needs no API key, network service or installed dependencies.
+| Baseline | Candidate | Added | Removed | Modified |
+| ---: | ---: | ---: | ---: | ---: |
+| 3 | 2 | 0 | 1 | 1 |
+
+Try the same comparison locally from a checkout with Python 3.10+. No model, credentials or dependencies are required.
 
 ```bash
 git clone https://github.com/TaimoorKhan10/replayd.git
 cd replayd
+python -m replayd diff examples/baseline.json examples/candidate.json
+```
+
+```text
+Tool calls: 3 -> 2
+- run_tests  #2
+~ report  #3 -> #2  /verified
+```
+
+### Add the check to a workflow
+
+Save a reviewed baseline and generate a fresh candidate in your own test job. Use sanitized JSON traces in the workspace. The action reads both files and writes a count table to the job summary. It never imports the target agent or contacts a model.
+
+```yaml
+name: Check agent tools
+on: [pull_request]
+permissions:
+  contents: read
+jobs:
+  trace:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.12"
+      # Produce traces/candidate.json here, or use a committed test fixture.
+      - uses: TaimoorKhan10/replayd@main
+        id: trace
+        with:
+          before: traces/baseline.json
+          after: traces/candidate.json
+          fail-on-change: "false"
+```
+
+Start in report mode, then remove `fail-on-change: "false"` to fail on any change, including an intentional one. For production workflows, replace `@main` with a reviewed full commit SHA. Protect the baseline and workflow from unreviewed changes.
+
+- Outputs are `changed` (true or false), `added`, `removed` and `modified` (counts). Read them with `steps.trace.outputs.changed` and the corresponding count names.
+- Each file must resolve inside the workspace, contain a [supported trace](#compare-your-own-traces) and fit within 2 MiB and 1,000 calls. Invalid input or two empty traces fail even in report mode.
+- Only recorded calls and arguments are compared. A recorded request to run tests cannot prove that the tests passed. Keep your test runner's own checks.
+
+[Action definition](action.yml) · [Workflow using both modes](.github/workflows/tests.yml) · [Process tests](tests/test_action.py)
+
+## Catch a duplicate write after a timeout
+
+A tracker saves a comment but the response gets lost. One agent retries immediately. Another checks the tracker first. Both tell the user the comment was posted.
+
+From the same checkout, run the [in-memory reproduction](https://github.com/TaimoorKhan10/replayd/blob/main/examples/retry_guard.py) with Python 3.10+ from a checkout. It uses temporary storage and needs no API key, network service or installed dependencies.
+
+```bash
 python -S -m examples.retry_guard
 ```
 

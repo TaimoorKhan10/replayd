@@ -26,3 +26,41 @@ jobs:
 
       - name: Run tests
         run: pytest tests/test_core.py tests/test_examples.py tests/test_instrumentation.py tests/test_cli.py -v
+
+  action:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.12"
+      - name: Run isolated action tests
+        run: python -I -S -m unittest discover -s tests -p test_action.py -v
+      - name: Compare two different traces in report mode
+        id: delta
+        uses: ./
+        with:
+          before: examples/baseline.json
+          after: examples/candidate.json
+          fail-on-change: "false"
+      - name: Confirm the result and summary counts
+        env:
+          CHANGED: ${{ steps.delta.outputs.changed }}
+          REMOVED: ${{ steps.delta.outputs.removed }}
+          MODIFIED: ${{ steps.delta.outputs.modified }}
+          ADDED: ${{ steps.delta.outputs.added }}
+        run: |
+          test "$CHANGED" = true
+          test "$REMOVED" = 1
+          test "$MODIFIED" = 1
+          test "$ADDED" = 0
+      - name: Accept unchanged calls in blocking mode
+        uses: ./
+        with:
+          before: examples/baseline.json
+          after: examples/baseline.json

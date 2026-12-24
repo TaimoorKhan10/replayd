@@ -1,0 +1,6 @@
+{
+  "tool_calls": [
+    {"name": "inspect_diff", "arguments": {"scope": "staged"}},
+    {"name": "report", "arguments": {"verified": false}}
+  ]
+}
