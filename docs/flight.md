@@ -53,6 +53,8 @@ assert outbox == ["ready"]
 
 CLI JSON and HTML omit argument values, argument keys, returned payloads and exception messages. By default, consistent aliases replace names across the pair. Use `--names` only with safe labels. Timing, usage, event order, outcomes and repetition can still be sensitive. HTML contains no external dependencies. Inspect it before sharing.
 
+[Measure recording overhead and check the limits](../benchmarks/flight_cost) with scalar, nested and text workloads. The included benchmark separates capture, snapshot creation, reader construction and playback.
+
 ## Share timing without payloads
 
 Use the current checkout to export a recording for [Runspan](https://runspan.publicmug1.chatgpt.site/). After the demo above, run

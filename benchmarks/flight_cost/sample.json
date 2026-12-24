@@ -1,0 +1,619 @@
+{
+  "arch": "x86_64",
+  "batch_ns": {
+    "nested": [
+      {
+        "capture": 5030258,
+        "direct": 2704,
+        "extra": 5027554,
+        "playback": 5667908,
+        "reader_setup": 11108843,
+        "snapshot": 11717822
+      },
+      {
+        "capture": 6742894,
+        "direct": 3696,
+        "extra": 6739198,
+        "playback": 8174404,
+        "reader_setup": 11207929,
+        "snapshot": 10956048
+      },
+      {
+        "capture": 9125678,
+        "direct": 3555,
+        "extra": 9122123,
+        "playback": 6539254,
+        "reader_setup": 9571916,
+        "snapshot": 13835044
+      },
+      {
+        "capture": 5448565,
+        "direct": 3565,
+        "extra": 5445000,
+        "playback": 6350836,
+        "reader_setup": 10771025,
+        "snapshot": 13949893
+      },
+      {
+        "capture": 5296811,
+        "direct": 2573,
+        "extra": 5294238,
+        "playback": 3779233,
+        "reader_setup": 12912372,
+        "snapshot": 10446176
+      },
+      {
+        "capture": 6389633,
+        "direct": 3896,
+        "extra": 6385737,
+        "playback": 4981976,
+        "reader_setup": 9419222,
+        "snapshot": 9222717
+      },
+      {
+        "capture": 7954567,
+        "direct": 3015,
+        "extra": 7951552,
+        "playback": 4183359,
+        "reader_setup": 8280512,
+        "snapshot": 7687467
+      },
+      {
+        "capture": 6911527,
+        "direct": 3646,
+        "extra": 6907881,
+        "playback": 7116786,
+        "reader_setup": 13122242,
+        "snapshot": 9627749
+      },
+      {
+        "capture": 5838620,
+        "direct": 3044,
+        "extra": 5835576,
+        "playback": 4452737,
+        "reader_setup": 13441222,
+        "snapshot": 9140030
+      },
+      {
+        "capture": 7658634,
+        "direct": 3435,
+        "extra": 7655199,
+        "playback": 3813294,
+        "reader_setup": 13513139,
+        "snapshot": 7004130
+      },
+      {
+        "capture": 4087669,
+        "direct": 3195,
+        "extra": 4084474,
+        "playback": 6527878,
+        "reader_setup": 7136624,
+        "snapshot": 6450704
+      },
+      {
+        "capture": 7111939,
+        "direct": 3815,
+        "extra": 7108124,
+        "playback": 4195377,
+        "reader_setup": 26775828,
+        "snapshot": 10951340
+      },
+      {
+        "capture": 4384957,
+        "direct": 2764,
+        "extra": 4382193,
+        "playback": 6255575,
+        "reader_setup": 10493695,
+        "snapshot": 13496644
+      },
+      {
+        "capture": 4620294,
+        "direct": 3916,
+        "extra": 4616378,
+        "playback": 5184636,
+        "reader_setup": 7935533,
+        "snapshot": 8527405
+      },
+      {
+        "capture": 6000419,
+        "direct": 3475,
+        "extra": 5996944,
+        "playback": 5181862,
+        "reader_setup": 14493074,
+        "snapshot": 9882815
+      },
+      {
+        "capture": 6622205,
+        "direct": 4006,
+        "extra": 6618199,
+        "playback": 6259641,
+        "reader_setup": 10269115,
+        "snapshot": 9026181
+      },
+      {
+        "capture": 5435817,
+        "direct": 2534,
+        "extra": 5433283,
+        "playback": 4714433,
+        "reader_setup": 10701282,
+        "snapshot": 9659306
+      },
+      {
+        "capture": 5536785,
+        "direct": 85045,
+        "extra": 5451740,
+        "playback": 4993845,
+        "reader_setup": 9632406,
+        "snapshot": 16227481
+      },
+      {
+        "capture": 7512034,
+        "direct": 2614,
+        "extra": 7509420,
+        "playback": 4978683,
+        "reader_setup": 22147953,
+        "snapshot": 17638457
+      },
+      {
+        "capture": 9631254,
+        "direct": 4036,
+        "extra": 9627218,
+        "playback": 4910452,
+        "reader_setup": 9733585,
+        "snapshot": 10482389
+      },
+      {
+        "capture": 4154857,
+        "direct": 3575,
+        "extra": 4151282,
+        "playback": 6183629,
+        "reader_setup": 13088012,
+        "snapshot": 11563644
+      }
+    ],
+    "scalar": [
+      {
+        "capture": 833389,
+        "direct": 3925,
+        "extra": 829464,
+        "playback": 1119271,
+        "reader_setup": 1360276,
+        "snapshot": 1134072
+      },
+      {
+        "capture": 738519,
+        "direct": 2454,
+        "extra": 736065,
+        "playback": 867780,
+        "reader_setup": 881050,
+        "snapshot": 2909191
+      },
+      {
+        "capture": 1153231,
+        "direct": 3455,
+        "extra": 1149776,
+        "playback": 1151197,
+        "reader_setup": 927548,
+        "snapshot": 1309792
+      },
+      {
+        "capture": 2934688,
+        "direct": 3195,
+        "extra": 2931493,
+        "playback": 2480478,
+        "reader_setup": 913507,
+        "snapshot": 3059292
+      },
+      {
+        "capture": 829714,
+        "direct": 4286,
+        "extra": 825428,
+        "playback": 1397100,
+        "reader_setup": 3172319,
+        "snapshot": 1236834
+      },
+      {
+        "capture": 1124799,
+        "direct": 2483,
+        "extra": 1122316,
+        "playback": 1274039,
+        "reader_setup": 1251867,
+        "snapshot": 864044
+      },
+      {
+        "capture": 882672,
+        "direct": 2984,
+        "extra": 879688,
+        "playback": 884394,
+        "reader_setup": 885265,
+        "snapshot": 3177196
+      },
+      {
+        "capture": 1401577,
+        "direct": 2924,
+        "extra": 1398653,
+        "playback": 2230920,
+        "reader_setup": 1248811,
+        "snapshot": 886747
+      },
+      {
+        "capture": 843585,
+        "direct": 3074,
+        "extra": 840511,
+        "playback": 1373476,
+        "reader_setup": 1566911,
+        "snapshot": 932235
+      },
+      {
+        "capture": 782354,
+        "direct": 2514,
+        "extra": 779840,
+        "playback": 841130,
+        "reader_setup": 1022678,
+        "snapshot": 1265406
+      },
+      {
+        "capture": 850415,
+        "direct": 3325,
+        "extra": 847090,
+        "playback": 950692,
+        "reader_setup": 1110297,
+        "snapshot": 1850499
+      },
+      {
+        "capture": 1327408,
+        "direct": 2724,
+        "extra": 1324684,
+        "playback": 1228381,
+        "reader_setup": 1534673,
+        "snapshot": 1003950
+      },
+      {
+        "capture": 765719,
+        "direct": 4246,
+        "extra": 761473,
+        "playback": 864154,
+        "reader_setup": 854491,
+        "snapshot": 969249
+      },
+      {
+        "capture": 918885,
+        "direct": 2724,
+        "extra": 916161,
+        "playback": 924664,
+        "reader_setup": 4015732,
+        "snapshot": 1701229
+      },
+      {
+        "capture": 3108133,
+        "direct": 2473,
+        "extra": 3105660,
+        "playback": 954938,
+        "reader_setup": 987427,
+        "snapshot": 994957
+      },
+      {
+        "capture": 1106743,
+        "direct": 2774,
+        "extra": 1103969,
+        "playback": 1395789,
+        "reader_setup": 941929,
+        "snapshot": 1172669
+      },
+      {
+        "capture": 1346506,
+        "direct": 3905,
+        "extra": 1342601,
+        "playback": 1277193,
+        "reader_setup": 1481174,
+        "snapshot": 1141603
+      },
+      {
+        "capture": 868571,
+        "direct": 2734,
+        "extra": 865837,
+        "playback": 1098950,
+        "reader_setup": 969029,
+        "snapshot": 1272827
+      },
+      {
+        "capture": 1425963,
+        "direct": 2414,
+        "extra": 1423549,
+        "playback": 1722230,
+        "reader_setup": 891165,
+        "snapshot": 3710492
+      },
+      {
+        "capture": 1075677,
+        "direct": 2594,
+        "extra": 1073083,
+        "playback": 2527147,
+        "reader_setup": 1494234,
+        "snapshot": 1510969
+      },
+      {
+        "capture": 2053729,
+        "direct": 2513,
+        "extra": 2051216,
+        "playback": 1605898,
+        "reader_setup": 888179,
+        "snapshot": 907608
+      }
+    ],
+    "text_16k": [
+      {
+        "capture": 8449261,
+        "direct": 2895,
+        "extra": 8446366,
+        "playback": 8201515,
+        "reader_setup": 13077507,
+        "snapshot": 12455720
+      },
+      {
+        "capture": 4389594,
+        "direct": 3365,
+        "extra": 4386229,
+        "playback": 9351963,
+        "reader_setup": 12742402,
+        "snapshot": 9106750
+      },
+      {
+        "capture": 5980430,
+        "direct": 2905,
+        "extra": 5977525,
+        "playback": 7318573,
+        "reader_setup": 16932842,
+        "snapshot": 16799446
+      },
+      {
+        "capture": 6748583,
+        "direct": 4186,
+        "extra": 6744397,
+        "playback": 5460813,
+        "reader_setup": 7907982,
+        "snapshot": 16298597
+      },
+      {
+        "capture": 4634525,
+        "direct": 2714,
+        "extra": 4631811,
+        "playback": 8385877,
+        "reader_setup": 10737611,
+        "snapshot": 8799527
+      },
+      {
+        "capture": 4421230,
+        "direct": 3305,
+        "extra": 4417925,
+        "playback": 7634519,
+        "reader_setup": 9583723,
+        "snapshot": 8668945
+      },
+      {
+        "capture": 5082937,
+        "direct": 2694,
+        "extra": 5080243,
+        "playback": 7279896,
+        "reader_setup": 9400815,
+        "snapshot": 11172416
+      },
+      {
+        "capture": 4357647,
+        "direct": 4267,
+        "extra": 4353380,
+        "playback": 4383115,
+        "reader_setup": 12980664,
+        "snapshot": 10270006
+      },
+      {
+        "capture": 5599778,
+        "direct": 2624,
+        "extra": 5597154,
+        "playback": 4142469,
+        "reader_setup": 9426352,
+        "snapshot": 9306796
+      },
+      {
+        "capture": 4078074,
+        "direct": 3605,
+        "extra": 4074469,
+        "playback": 4443404,
+        "reader_setup": 6670567,
+        "snapshot": 7259556
+      },
+      {
+        "capture": 3636834,
+        "direct": 2794,
+        "extra": 3634040,
+        "playback": 3682251,
+        "reader_setup": 7566900,
+        "snapshot": 9167610
+      },
+      {
+        "capture": 6032666,
+        "direct": 4046,
+        "extra": 6028620,
+        "playback": 3758794,
+        "reader_setup": 7393103,
+        "snapshot": 8595046
+      },
+      {
+        "capture": 3837930,
+        "direct": 2704,
+        "extra": 3835226,
+        "playback": 6964932,
+        "reader_setup": 9129995,
+        "snapshot": 7374806
+      },
+      {
+        "capture": 6344717,
+        "direct": 4237,
+        "extra": 6340480,
+        "playback": 4102250,
+        "reader_setup": 8255415,
+        "snapshot": 9846831
+      },
+      {
+        "capture": 4458616,
+        "direct": 2894,
+        "extra": 4455722,
+        "playback": 4141578,
+        "reader_setup": 8913825,
+        "snapshot": 11778291
+      },
+      {
+        "capture": 4679881,
+        "direct": 3855,
+        "extra": 4676026,
+        "playback": 10202036,
+        "reader_setup": 9828785,
+        "snapshot": 32172357
+      },
+      {
+        "capture": 6457363,
+        "direct": 4617,
+        "extra": 6452746,
+        "playback": 7613038,
+        "reader_setup": 9607169,
+        "snapshot": 16286999
+      },
+      {
+        "capture": 5754486,
+        "direct": 4226,
+        "extra": 5750260,
+        "playback": 4266072,
+        "reader_setup": 7690682,
+        "snapshot": 10559793
+      },
+      {
+        "capture": 3855826,
+        "direct": 4136,
+        "extra": 3851690,
+        "playback": 5247159,
+        "reader_setup": 9596823,
+        "snapshot": 7998035
+      },
+      {
+        "capture": 4122310,
+        "direct": 3586,
+        "extra": 4118724,
+        "playback": 11150755,
+        "reader_setup": 8506256,
+        "snapshot": 10911041
+      },
+      {
+        "capture": 4973264,
+        "direct": 2874,
+        "extra": 4970390,
+        "playback": 4039708,
+        "reader_setup": 9533500,
+        "snapshot": 10792216
+      }
+    ]
+  },
+  "calls": 64,
+  "implementation": "CPython",
+  "os": "Linux",
+  "python": "3.12.16",
+  "rounds": 21,
+  "seed": 71,
+  "us_per_call": {
+    "nested": {
+      "capture": {
+        "median": 93.757,
+        "p10": 68.515,
+        "p90": 124.29
+      },
+      "direct": {
+        "median": 0.056,
+        "p10": 0.041,
+        "p90": 0.063
+      },
+      "extra": {
+        "median": 93.702,
+        "p10": 68.472,
+        "p90": 124.243
+      },
+      "playback": {
+        "median": 80.967,
+        "p10": 65.365,
+        "p90": 102.176
+      },
+      "reader_setup": {
+        "median": 168.297,
+        "p10": 129.383,
+        "p90": 226.454
+      },
+      "snapshot": {
+        "median": 163.221,
+        "p10": 120.117,
+        "p90": 217.967
+      }
+    },
+    "scalar": {
+      "capture": {
+        "median": 16.807,
+        "p10": 12.224,
+        "p90": 32.09
+      },
+      "direct": {
+        "median": 0.043,
+        "p10": 0.039,
+        "p90": 0.061
+      },
+      "extra": {
+        "median": 16.767,
+        "p10": 12.185,
+        "p90": 32.05
+      },
+      "playback": {
+        "median": 19.193,
+        "p10": 13.559,
+        "p90": 34.858
+      },
+      "reader_setup": {
+        "median": 15.979,
+        "p10": 13.832,
+        "p90": 24.483
+      },
+      "snapshot": {
+        "median": 19.326,
+        "p10": 14.181,
+        "p90": 47.801
+      }
+    },
+    "text_16k": {
+      "capture": {
+        "median": 73.123,
+        "p10": 60.247,
+        "p90": 100.896
+      },
+      "direct": {
+        "median": 0.053,
+        "p10": 0.042,
+        "p90": 0.066
+      },
+      "extra": {
+        "median": 73.063,
+        "p10": 60.183,
+        "p90": 100.824
+      },
+      "playback": {
+        "median": 85.325,
+        "p10": 63.12,
+        "p90": 146.124
+      },
+      "reader_setup": {
+        "median": 147.287,
+        "p10": 118.233,
+        "p90": 202.823
+      },
+      "snapshot": {
+        "median": 160.469,
+        "p10": 124.969,
+        "p90": 254.666
+      }
+    }
+  }
+}
