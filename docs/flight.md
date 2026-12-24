@@ -62,3 +62,18 @@ CLI JSON and HTML omit argument values, argument keys, returned payloads and exc
 The first change is positional and considers kind, name, JSON arguments, error class and result in that order. Elapsed time spans the first invocation through the final completion, including intervening gaps. Repeats count each additional identical request, including intentional polls and reads. For insertions and deletions in a tool-only trace, use [replayd diff](../README.md#compare-your-own-traces) with its supported input formats.
 
 The [demo](../examples/flight_demo.py) uses measured local timings. To generate a reproducible walkthrough with illustrative timing, run `python -S -m examples.flight_report`. To exercise the isolated test suite, run `python -S -m unittest discover -s tests -p test_flight.py -v`.
+
+## OpenAI Agents SDK
+
+[Example](../examples/agents_sdk.py) · [Integration workflow](../.github/workflows/agents-sdk.yml)
+
+Use a fresh Python 3.12 environment from the repository root. The optional SDK dependency is isolated from the core package.
+
+```sh
+python -m pip install 'openai-agents==0.30.0'
+python -m examples.agents_sdk
+```
+
+The SDK's [ScriptedModel](https://openai.github.io/openai-agents-python/testing/) supplies two fixed turns. The real runner dispatches a preview tool and feeds the result into the second turn. The example checks that returned evidence, then tries to replay a request for a different build. Tracing is disabled. No model key or live provider is needed. This exercises tool wiring and playback behavior, not a model's choice of tools.
+
+Place `@boundary(io)` immediately above the function and below the framework decorator. Use `@function_tool(failure_error_function=None)` to surface mismatches to the caller. Keep clients and credentials outside the bound parameters. All parameters, including defaults, become part of the recorded request. Use ordinary synchronous or asynchronous functions with explicit JSON-compatible parameters and a single JSON result. Generators, variadic positional arguments and instance methods with a non-JSON receiver are unsupported.
