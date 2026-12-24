@@ -20,7 +20,7 @@ python -S -m examples.flight_demo
 python -S -m replayd flight retry.flight.json --baseline lookup.flight.json --html review.html --names
 ```
 
-Open `review.html` and select **Repeats**. The tracker sees one write in the baseline, two in the candidate and zero during playback. [Python SDK, async capture and CI budgets](docs/flight.md) · [Reproduction](examples/flight_demo.py). Flight files contain raw payloads. Use synthetic data for sharing.
+Open `review.html` and select **Repeats**. The tracker sees one write in the baseline, two in the candidate and zero during playback. [Python SDK, async capture and CI budgets](docs/flight.md) · [Reproduction](examples/flight_demo.py). Flight files contain raw payloads. [Export only call timing for Runspan](docs/flight.md#share-timing-without-payloads) before sharing a timeline.
 
 ### What if the lookup is stale?
 

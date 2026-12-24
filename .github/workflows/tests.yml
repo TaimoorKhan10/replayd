@@ -25,7 +25,7 @@ jobs:
         run: pip install -e ".[dev]"
 
       - name: Run tests
-        run: pytest tests/test_core.py tests/test_examples.py tests/test_instrumentation.py tests/test_cli.py tests/test_flight.py -v
+        run: pytest tests/test_core.py tests/test_examples.py tests/test_instrumentation.py tests/test_cli.py tests/test_flight.py tests/test_timing.py -v
 
   wheel:
     runs-on: ubuntu-latest
@@ -49,6 +49,15 @@ jobs:
           cp examples/flight_demo.py "$RUNNER_TEMP/flight-review/"
           cd "$RUNNER_TEMP/flight-review"
           python -I flight_demo.py
+          replayd timing retry.flight.json retry.timing.json
+          python -I - <<'PY'
+          import json
+          from pathlib import Path
+          data = json.loads(Path("retry.timing.json").read_text())
+          assert data["projection"] == "timing-only"
+          assert len(data["calls"]) == 3
+          assert all(set(row) == {"kind", "name", "start_us", "duration_us"} for row in data["calls"])
+          PY
           replayd flight retry.flight.json --baseline lookup.flight.json --html review.html --json > report.json
           python -I - <<'PY'
           import json

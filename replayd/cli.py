@@ -3,6 +3,7 @@ Command-line interface for replayd.
 
     replayd run --agent module.path:agent_fn
     replayd diff BEFORE.json AFTER.json [--json] [--fail-on-change]
+    replayd timing SOURCE DESTINATION
     replayd --version
 
 The --agent value must be an importable dotted path followed by a colon and
@@ -92,7 +93,23 @@ def main(argv: list[str] | None = None) -> None:
     from replayd import inspect_flight
 
     flight_parser = inspect_flight.add_command(subparsers)
+    timing = subparsers.add_parser(
+        "timing", help="export only relative call timings and kinds for Runspan",
+    )
+    timing.add_argument("source", help="local raw flight file")
+    timing.add_argument("destination", help="new timing JSON file (cannot be replayed)")
     args = parser.parse_args(argv)
+
+    if args.command == "timing":
+        from replayd.timing import export
+
+        try:
+            export(args.source, args.destination)
+        except FileExistsError:
+            timing.error("destination exists, choose a new file")
+        except (OSError, ValueError, RecursionError, OverflowError):
+            timing.error("invalid flight or file access error")
+        sys.exit(0)
 
     if args.command == "flight":
         try:

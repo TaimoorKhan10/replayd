@@ -53,9 +53,27 @@ assert outbox == ["ready"]
 
 CLI JSON and HTML omit argument values, argument keys, returned payloads and exception messages. By default, consistent aliases replace names across the pair. Use `--names` only with safe labels. Timing, usage, event order, outcomes and repetition can still be sensitive. HTML contains no external dependencies. Inspect it before sharing.
 
-## How much time overlaps?
+## Share timing without payloads
 
-[Runspan](https://runspan.publicmug1.chatgpt.site/) reads compact flight files and groups instrumented model boundaries separately from tools. Choose **replayd flight** for a timing example. To work offline, use the [local Python profiler](https://github.com/TaimoorKhan10/agentops-control-tower/tree/master/runspan) or download the standalone browser build before opening a recording.
+Use the current checkout to export a recording for [Runspan](https://runspan.publicmug1.chatgpt.site/). After the demo above, run
+
+```bash
+python -S -m replayd timing retry.flight.json retry.timing.json
+```
+
+Open **retry.timing.json** in Runspan. Keep the original flight private. Export works offline, writes one compact JSON line to a new file and refuses to overwrite. Exit 0 means success and exit 2 means a validation or file error.
+
+The export retains the order and number of calls, model or tool kind, start relative to the first call, and duration in microseconds. All names become the same placeholder `_`, so tools appear as Other and model calls as Model. Arguments, results, errors, costs, token counts and extra metadata are excluded. The `replayd.flight/1` envelope includes `"projection":"timing-only"`. It works with the profiler but lacks the payloads required for playback. Patterns in the remaining timing and call counts can still identify a workload. Review the file before sharing.
+
+### Verify compatibility locally
+
+Use a trusted [Runspan checkout](https://github.com/TaimoorKhan10/agentops-control-tower/tree/f38f1eff99f59e89c5a3a2a37f46b2374845bc3a) with Python 3.10+ and Node 20+. Set the variable to the repository root, one level above the runspan package. From the replayd repository, run
+
+```bash
+RUNSPAN_ROOT=../agentops-control-tower python -S -m unittest discover -s tests -p test_timing.py -v
+```
+
+The integration test pipes the same synthetic export through the strict Python CLI and the JavaScript engine used by the browser. It compares the full reports, including overlaps and a zero-duration call. Without the variable, only the local privacy and file checks run.
 
 ## Reading a comparison
 
