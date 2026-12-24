@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Flight review · replayd</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f6f5ef;color:#192b27;font:16px/1.55 system-ui,sans-serif}
+main{max-width:1100px;margin:auto;padding:24px clamp(16px,4vw,48px) 60px}
+header,.flex,.metric,nav{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header{padding-bottom:16px;border-bottom:1px solid #ced4cc}strong{font-size:21px;letter-spacing:-1px}
+b,small,button,.num,footer{font:13px/1.55 ui-monospace,monospace}b{font-weight:bold}
+small,.quiet,footer{color:#526560}h1{font-size:clamp(32px,5vw,56px);letter-spacing:-.055em;margin:36px 0 4px;line-height:1.08}
+h2{font-size:20px;letter-spacing:-.6px}p{margin:8px 0 20px}button{cursor:pointer;color:inherit;border:1px solid #c5cdc5;border-radius:7px;padding:7px 11px;background:transparent}
+button:hover,button[aria-pressed=true]{background:#183b34;color:white}button:focus-visible{outline:3px solid #f28141}
+.metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:28px 0}
+.metric{display:block;background:white;border:1px solid #dfe3db;border-radius:12px;padding:16px}
+.value{font-size:clamp(18px,3vw,31px);letter-spacing:-.04em;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#chart{border:1px solid #d7ded5;border-radius:14px;background:#fff;overflow:hidden;margin:10px 0 18px}
+.track{height:24px;position:relative;background:linear-gradient(90deg,#dfe5de 1px,transparent 1px) 0 0/25% 100%}
+.bar{position:absolute;top:3px;height:18px;border-radius:4px;background:#12866b;min-width:2px}
+.model{background:#5261d1}.error{background:#cf522d}.red{color:#a33010}
+.row{display:grid;gap:12px;align-items:center;grid-template-columns:minmax(105px,23%) 1fr minmax(80px,14%);padding:12px 18px;border-top:1px solid #e6eae4;text-align:left;width:100%;border-radius:0;border-width:1px 0 0}
+.row[aria-pressed=true],.row:hover{background:#e8f3ee;color:#183b34}
+.row span:first-child{overflow-wrap:anywhere}.row span:last-child{text-align:right}
+.hd{background:#eef0e9;padding:9px 18px}
+#details{padding:16px 20px;background:#193c34;color:#e5f8ea;border-radius:12px;overflow-wrap:anywhere}
+#details small{color:#bbd2c8}#details p{margin:6px 0 0}
+footer{margin-top:28px}a{color:#206453}
+@media(max-width:680px){.metrics{grid-template-columns:repeat(2,1fr)}.row{padding:12px 9px;gap:5px}.metric{padding:11px}nav{gap:5px}button{padding:6px 8px}}
+</style></head><body><main>
+<header><strong>▰ replayd</strong><small>FLIGHT REVIEW &nbsp; / &nbsp; OFFLINE</small></header>
+<h1 id="title">Recorded calls</h1><p class="quiet" id="summary"></p>
+<div class="metrics" id="metrics"></div>
+<div class="flex"><h2>Call timeline</h2><nav aria-label="Filter timeline" id="filters"></nav></div>
+<div id="chart"></div><div id="details" aria-live="polite"></div>
+<footer>Times are relative to the first call in each run. Costs and tokens come from the recorder. Zero may mean unreported. Repetition indicates identical requests, not necessarily duplicate effects. Payloads are omitted.<br>
+<a href="https://github.com/TaimoorKhan10/replayd/blob/main/docs/flight.md" rel="noreferrer">Record your own run ↗</a></footer>
+</main><script type="application/json" id="data">__FLIGHT_DATA__</script>
+<script>
+"use strict";
+const data=JSON.parse(document.getElementById("data").textContent);
+const el=id=>document.getElementById(id);
+const add=(parent,tag,text,css="")=>{
+ const n=document.createElement(tag);n.className=css;n.textContent=text;parent.append(n);return n;
+};
+const time=n=>n>=1e6?(n/1e6).toFixed(2)+" s":n>=1e3?+(n/1e3).toFixed(3)+" ms":n+" µs";
+const c=data.candidate,b=data.baseline,d=data.first_difference;
+el("title").textContent=data.demo?"One timeout, two writes":b?(d?"First change at call "+d.position:"Same calls and outcomes"):"Flight summary";
+el("summary").textContent=data.demo?
+ "Synthetic incident · Both agents report success. After a timeout, the baseline checks for the original post. The candidate posts again. Select a row to inspect the decision.":
+ b?(d?"The first differing field is "+d.field+". Compare both runs on a shared time scale.":"Timing and usage may still differ."):"Inspect individual calls and failed attempts.";
+if(data.violations?.length)add(el("summary"),"p","Over budget · "+data.violations.join(", "),"red");
+for(const [key,label,fmt] of [["span_us","Elapsed",time],["failures","Failed calls",String],["repeats","Repeated calls",String],["cost_microusd","Reported USD",x=>"$"+(x/1e6).toFixed(6)]]){
+ const item=add(el("metrics"),"div","","metric");add(item,"small",label);add(item,"div",fmt(c[key]),"value");
+ if(b)add(item,"small","Base "+fmt(b[key]));
+}
+let active="All";
+const scale=Math.max(1,c.span_us,b?b.span_us:0);
+function inspect(row,run,event,i){
+ for(const other of document.querySelectorAll(".row"))other.setAttribute("aria-pressed",String(other===row));
+ const box=el("details");box.replaceChildren();
+ add(box,"small",run+" / "+event.kind.toUpperCase()+" "+(i+1)+" / ATTEMPT "+event.attempt);
+ add(box,"p",event.label+" · "+(event.error||"Returned")+" · "+time(event.duration_us));
+ add(box,"small",event.input_tokens+" tokens in / "+event.output_tokens+" out · "+event.cost_microusd+" microUSD");
+ if(data.demo)add(box,"p",event.error?"The write succeeded, but the acknowledgement was lost.":i===2?
+ (run==="Candidate"?"A second post duplicates the first.":"The lookup confirms the original write."): "The draft is identical in both runs.");
+}
+function render(){
+ for(const btn of el("filters").children)btn.setAttribute("aria-pressed",String(active===btn.textContent));
+ const chart=el("chart");chart.replaceChildren();let selected=null,first=null;
+ for(const [name,run] of [["Baseline",b],["Candidate",c]]){
+  if(!run)continue;
+  const hd=add(chart,"div","","hd flex");add(hd,"b",!b?"Recorded run":name);add(hd,"small",run.calls+" calls · "+time(run.span_us));
+  let shown=0;
+  run.events.forEach((e,i)=>{
+   if(active==="Failures"&&!e.error||active==="Repeats"&&e.attempt<2||active==="Models"&&e.kind!=="model")return;
+   shown++;
+   const row=add(chart,"button","","row");row.setAttribute("aria-pressed","false");
+   add(row,"span",(i+1)+"  "+e.label+(e.error?" · failed":e.attempt>1?" ×"+e.attempt:""),e.error?"red":"");
+   const track=add(row,"span","","track"),bar=add(track,"span","","bar "+(e.error?"error":e.kind));
+   const start=e.start_us-run.events[0].start_us;
+   bar.style.left="min(calc(100% - 2px),"+100*start/scale+"%)";bar.style.width=100*e.duration_us/scale+"%";
+   add(row,"span",time(e.duration_us));row.title="Starts at "+time(start);
+   row.onclick=()=>inspect(row,name,e,i);
+   if(!first)first=row;
+   if(run===c&&d?.position===i+1)selected=row;
+  });
+  if(!shown)add(chart,"div","No matching calls","hd quiet");
+ }
+ if(first)(selected||first).click();else el("details").textContent="Choose another filter to inspect a call.";
+}
+for(const label of ["All","Failures","Repeats","Models"]){
+ add(el("filters"),"button",label).onclick=()=>{active=label;render()};
+}
+render();
+</script></body></html>

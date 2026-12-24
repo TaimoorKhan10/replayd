@@ -7,6 +7,19 @@
 [![Python](https://img.shields.io/badge/python-3.10%2B-blue)](https://pypi.org/project/replayd/)
 [![License](https://img.shields.io/badge/license-MIT-green)](https://github.com/TaimoorKhan10/replayd/blob/main/LICENSE)
 
+## Replay the decision without repeating the write
+
+A request times out after the server saves a post. Both agents say it worked. One checks the tracker first. The other posts twice. [Flight recorder](docs/flight.md) captures model and tool boundaries, returns recorded outcomes during playback and pinpoints the first decision that changed.
+
+From a checkout of this branch with Python 3.10+ (no API key or dependencies):
+
+```bash
+python -S -m examples.flight_demo
+python -S -m replayd flight retry.flight.json --baseline lookup.flight.json --html review.html --names
+```
+
+Open `review.html` and select **Repeats**. The tracker sees one write in the baseline, two in the candidate and zero during playback. [Python SDK, async capture and CI budgets](docs/flight.md) · [Reproduction](examples/flight_demo.py). Flight files contain raw payloads. Use synthetic data for sharing.
+
 ## Check agent traces in GitHub Actions
 
 An agent reports success but skips the tests. The [baseline](examples/baseline.json) calls three tools. The [candidate](examples/candidate.json) drops `run_tests` and changes the verification flag on `report`. The action reports the difference without printing tool names or argument values.

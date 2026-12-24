@@ -1,0 +1,60 @@
+# Replay a decision without repeating a write
+
+Two agents both say "published". One has written a duplicate because it retried a timed-out POST. The other looked for the original post first. Use the current checkout (Python 3.10+, standard library only). These commands are newer than the 0.1.3 package.
+
+```bash
+git clone https://github.com/TaimoorKhan10/replayd.git
+cd replayd
+python -S -m examples.flight_demo
+python -S -m replayd flight retry.flight.json --baseline lookup.flight.json --html review.html --names
+```
+
+Open `review.html` locally. Select **Repeats** to see the second post. In this deterministic fixture, the simulated tracker confirms one write for lookup and two for retry. Both offline playbacks make zero writes. In a real trace, two requests do not establish two effects.
+
+```bash
+python -S -m replayd flight retry.flight.json --max-repeats 0 --json
+```
+
+That command exits 1. A candidate passes if each supplied inclusive ceiling holds. Options include `--max-failures`, `--max-repeats`, `--max-cost-microusd` and `--max-span-us`. Exit 2 indicates invalid input, an invalid budget or an output error. Comparison by itself is informational. Use new paths on each run. The demo and HTML exporter refuse to overwrite files.
+
+## Capture only the boundary
+
+Pass a zero-argument callback for each external operation. Defer every side effect until the callback runs. The controller runs in both modes.
+
+```python
+from replayd.flight import Flight, Metered, Playback
+
+def controller(io, send):
+    request = {"ticket": 17}
+    result = io.call("draft", request,
+                     lambda: Metered("ready", 12, 2, 30), kind="model")
+    return io.call("post", {"body": result}, lambda: send(result))
+
+outbox = []
+live = Flight()
+controller(live, outbox.append)
+assert outbox == ["ready"]
+
+with Playback(live.snapshot()) as offline:
+    controller(offline, outbox.append)
+assert outbox == ["ready"]
+```
+
+- Use `await io.acall(name, arguments, async_handler)` for async boundaries. Calls are matched in start order. Playback returns immediately and does not recreate latency, task scheduling or completion order.
+- Supply plain JSON values only. Include all behaviorally relevant inputs and the model identifier in your request. A missing argument in your instrumentation is invisible to playback. Wrap leaf calls only.
+- Recording invokes the actual callback. Playback never invokes it. **Code outside these callbacks still runs**, including argument evaluation, file access, logging and network calls. This is not a sandbox. Keep untrusted code out of the controller.
+- A mismatch raises `Mismatch` with a one-based position. The reader stays failed, even if the exception is caught. On a normal context exit it also checks for unconsumed calls. Use a fresh reader per replay.
+- The recorder re-raises the original exception. Playback reconstructs built-in TimeoutError, ConnectionError, FileNotFoundError, PermissionError, ValueError and RuntimeError with a generic message. Other classes become RecordedError. Code branching on exception text, attributes or custom subclasses may behave differently. Cancelled or incomplete recordings cannot be saved.
+- Return `Metered(value, input_tokens, output_tokens, cost_microusd)` to supply usage. One USD equals 1,000,000 microUSD. Missing usage and failed handlers contribute zero. The demo supplies illustrative numbers. Use provider billing records for actual spend.
+
+## Data handling
+
+`live.save("session.flight.json", include_payloads=True)` stores **raw input and output** for playback. Use sanitized data, restrict file access and keep recordings outside source control. A handler can already have changed external state if its return value fails validation. Never retry a write solely because recording failed. Use `Playback.open("session.flight.json")` to read it. File limits are 8 MiB and 1,000 calls. New files request mode 0600 on POSIX.
+
+CLI JSON and HTML omit argument values, argument keys, returned payloads and exception messages. By default, consistent aliases replace names across the pair. Use `--names` only with safe labels. Timing, usage, event order, outcomes and repetition can still be sensitive. HTML contains no external dependencies. Inspect it before sharing.
+
+## Reading a comparison
+
+The first change is positional and considers kind, name, JSON arguments, error class and result in that order. Elapsed time spans the first invocation through the final completion, including intervening gaps. Repeats count each additional identical request, including intentional polls and reads. For insertions and deletions in a tool-only trace, use [replayd diff](../README.md#compare-your-own-traces) with its supported input formats.
+
+The [demo](../examples/flight_demo.py) uses measured local timings. To generate a reproducible walkthrough with illustrative timing, run `python -S -m examples.flight_report`. To exercise the isolated test suite, run `python -S -m unittest discover -s tests -p test_flight.py -v`.

@@ -89,7 +89,16 @@ def main(argv: list[str] | None = None) -> None:
         "--fail-on-change", action="store_true", help="exit 1 on any tool call change",
     )
 
+    from replayd import inspect_flight
+
+    flight_parser = inspect_flight.add_command(subparsers)
     args = parser.parse_args(argv)
+
+    if args.command == "flight":
+        try:
+            sys.exit(inspect_flight.run(args))
+        except (OSError, ValueError, RecursionError, OverflowError):
+            flight_parser.error("invalid flight or budget, unreadable input, or output already exists")
 
     if args.command == "diff":
         from replayd.diff import run_diff
