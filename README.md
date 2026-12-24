@@ -22,6 +22,10 @@ python -S -m replayd flight retry.flight.json --baseline lookup.flight.json --ht
 
 Open `review.html` and select **Repeats**. The tracker sees one write in the baseline, two in the candidate and zero during playback. [Python SDK, async capture and CI budgets](docs/flight.md) · [Reproduction](examples/flight_demo.py). Flight files contain raw payloads. Use synthetic data for sharing.
 
+### What if the lookup is stale?
+
+[Run the timeout experiment](benchmarks/stale_reads). In 13 deterministic schedules, checking a replica before retrying still produced seven duplicate writes. Four appeared **after the controller returned**. Compare blind retry, read-back and a stable idempotency key, then shorten key retention to see where protection fails.
+
 ## When a passing test belongs to the wrong build
 
 In a [controlled experiment](benchmarks/release_checks), 84 of 120 scripted releases were invalid. Accepting any passing public test let 54 bad releases through. Matching the tested build to a single production receipt cut that to 9, but also blocked 15 valid releases instead of 6. The [case explorer](https://runspan.publicmug1.chatgpt.site/releases.html) shows the requests, results and deployed artifact for each decision.

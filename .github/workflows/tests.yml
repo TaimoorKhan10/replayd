@@ -72,6 +72,11 @@ jobs:
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
           python-version: "3.13"
+      - name: Check delayed delivery and stale reads after timeouts
+        run: |
+          python -S -m unittest discover -s tests -p test_stale_reads.py -v
+          python -S -m benchmarks.stale_reads.experiment
+          python -S -m benchmarks.stale_reads.experiment --retention 2
       - name: Rebuild all release traces and compare the published dataset
         run: |
           python -S -m unittest discover -s tests -p test_release_checks.py -v
