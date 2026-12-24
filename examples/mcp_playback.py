@@ -9,18 +9,18 @@ from replayd.inspect_flight import report
 from replayd.mcp_tools import call_mcp
 
 
-async def publish(io, build, client=None):
+async def publish_build(io, build, client=None):
     return await call_mcp(io, "preview", "publish", {"build": build}, client=client)
 
 
-async def exercise(io, client=None):
+async def exercise(io, client=None, *, build=17):
     try:
-        await publish(io, -1, client)
+        await publish_build(io, -1, client)
     except RuntimeError:
         pass
     else:
         raise AssertionError("expected a failed MCP tool result")
-    return await publish(io, 17, client)
+    return await publish_build(io, build, client)
 
 
 async def main():
@@ -48,9 +48,10 @@ async def main():
         if await exercise(offline) != live:
             raise AssertionError("offline result changed")
     try:
-        await publish(Playback(data), 18)
-    except Mismatch:
-        pass
+        await exercise(Playback(data), build=18)
+    except Mismatch as exc:
+        if "position 2" not in str(exc):
+            raise
     else:
         raise AssertionError("unexpected request accepted")
     if attempts != [-1, 17] or writes != [17]:
