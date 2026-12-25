@@ -41,3 +41,38 @@ print(trace["events"])
 - The oracle counts actual inserts after all deliveries settle. JSON events are arrays of tick, source, action and row ID. Ticks are logical, independent of the recorder's measured wall time. Identical inputs produce identical evidence.
 
 These are controlled cases with one client, one intended write and a reliable second request. They do not estimate production failure rates or model quality. The [tests](../../tests/test_stale_reads.py) compare 2,100 additional policy executions against independent timing inequalities. The [v1 release experiment](../release_checks) remains separate.
+
+## Can two identical recordings end with different write counts?
+
+Yes. Compare a dropped request with one delivered at tick 3. In both cases, the caller times out, reads an empty replica and receives row ID 1 on retry. The two client files are byte-identical. Only the late delivery creates a second row.
+
+Generate four synthetic flights and the evidence for each probe in a new directory. The first two comparisons exit 0. The last exits 1 and identifies the **result of call 4**.
+
+```bash
+python -S -m benchmarks.stale_reads.reconcile --out evidence-pair
+cmp evidence-pair/dropped.client.flight.json evidence-pair/late.client.flight.json
+python -S -m replayd diff evidence-pair/dropped.audit.flight.json evidence-pair/late.audit.flight.json --fail-on-change
+python -S -m replayd flight evidence-pair/late.audit.flight.json --baseline evidence-pair/dropped.audit.flight.json --fail-on-change
+```
+
+The audit adds one read of the primary at tick 3. Both runs request the same read. The first returns 1 and the second returns 2. A request comparison cannot see that distinction. The [flight outcome check](../../docs/flight.md#reading-a-comparison) can.
+
+### When is a check early?
+
+[Reconciliation experiment](reconcile.py) · [Tests](../../tests/test_stale_reads.py)
+
+The read-back policy runs on all 13 schedules with no audit or one additional read at a chosen tick. The detector flags a duplicate if the receipt ID or visible row count exceeds 1. This works here because IDs start at 1 in an empty store with one logical operation. Seven schedules have duplicate writes after settlement. The detector raised zero false alarms across the grid.
+
+| Audit | Missed duplicates out of 7 | Cases sharing a tape with a different final outcome |
+| --- | ---: | ---: |
+| None | 4 | 5 |
+| Primary at tick 2 | 4 | 5 |
+| Primary at tick 3 | 0 | 0 |
+| Replica at tick 3 | 3 | 2 |
+| Replica at tick 5 | 1 | 0 |
+| Replica at tick 6 | 1 | 2 |
+| Replica at tick 7 | 0 | 0 |
+
+Each entry in `scores.json` groups cases by the full recording, with start times set from logical ticks (one second per tick) and zero durations. For each group a deterministic classifier using only that tape must assign one label. The smaller label count gives the fewest possible mistakes for that group. Summing these gives `minimum_errors`. For example, the five identical client recordings include one drop and four late writes. Always predicting a duplicate for that group would still get the drop wrong.
+
+Ambiguity depends on this exact grid. At tick 5 a replica with lag 4 shows zero rows for the late case. At tick 6 it shows one, matching the dropped case, before the second appears at tick 7. A classifier could exploit the absence of a lagged drop in this grid. The simple detector misses that late case at both ticks. Real systems need their own delivery and visibility bounds. These probes diagnose writes after the fact and cannot prevent duplicates.

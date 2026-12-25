@@ -26,7 +26,7 @@ Open `review.html` and select **Repeats**. The tracker sees one write in the bas
 
 ### What if the lookup is stale?
 
-[Run the timeout experiment](benchmarks/stale_reads). In 13 deterministic schedules, checking a replica before retrying still produced seven duplicate writes. Four appeared **after the controller returned**. Compare blind retry, read-back and a stable idempotency key, then shorten key retention to see where protection fails.
+[Run the timeout experiment](benchmarks/stale_reads). In 13 deterministic schedules, checking a replica before retrying still produced seven duplicate writes. Four appeared **after the controller returned**. Compare blind retry, read-back and a stable idempotency key, then shorten key retention to see where protection fails. [Generate two identical client recordings](benchmarks/stale_reads#can-two-identical-recordings-end-with-different-write-counts) and see which extra read exposes a late duplicate.
 
 ## When a passing test belongs to the wrong build
 
