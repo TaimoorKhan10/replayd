@@ -86,6 +86,7 @@ function inspect(row,run,event,i){
  add(box,"p",event.label+" · "+(event.error||"Returned")+" · "+time(event.duration_us));
  const amount=k=>event.missing_usage?.includes(k)?"unreported":event[k];
  add(box,"small",amount("input_tokens")+" tokens in / "+amount("output_tokens")+" out · "+amount("cost_microusd")+" microUSD");
+ if(event.batch)add(box,"p","Batch starting at #"+event.batch.start+" · Finished "+event.batch.finish+" of "+event.batch.size);
  const fields=changes.get(i+1);
  if(fields)add(box,"p","Different at this position · "+fields.join(", "));
  if(data.release_demo){

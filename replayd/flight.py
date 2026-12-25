@@ -1,11 +1,13 @@
 """Record explicit I/O boundaries and replay them without invoking their handlers."""
 from __future__ import annotations
 
+import asyncio
 import contextvars
 import json
 import os
 import threading
 import time
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -35,6 +37,23 @@ class Metered:
     input_tokens: int | None = None
     output_tokens: int | None = None
     cost_microusd: int | None = None
+
+
+@dataclass(frozen=True)
+class Job:
+    """One async leaf request. The handler is needed only when recording."""
+    name: str
+    arguments: dict
+    handler: Callable[[], Awaitable[object]] | None = None
+    kind: str = "tool"
+
+
+@dataclass(frozen=True)
+class Completion:
+    """One settled job in observed order. Index is zero-based within the batch."""
+    index: int
+    value: object
+    error: str | None
 
 
 def _count(n):
@@ -77,6 +96,18 @@ def _request(kind, name, arguments):
     return dict(kind=kind, name=name, arguments=_copy(arguments))
 
 
+def _requests(jobs):
+    if not 1 <= len(jobs) <= MAX_CALLS or not all(isinstance(j, Job) for j in jobs):
+        raise ValueError("expected 1 to 1000 jobs")
+    return [_request(j.kind, j.name, j.arguments) for j in jobs]
+
+
+def _completed(rows, order):
+    start = min(order)
+    return [Completion(pos - start, _copy(rows[pos - 1]["result"]), rows[pos - 1]["error"])
+            for pos in order]
+
+
 def _validate(data):
     if not isinstance(data, dict) or data.get("format") != FORMAT:
         raise ValueError("unsupported flight format")
@@ -102,6 +133,17 @@ def _validate(data):
         if row["start_us"] < previous:
             raise ValueError("events out of invocation order")
         previous = row["start_us"]
+    # Each batch covers a contiguous range of one-based call positions.
+    batches = data.get("batches", [])
+    if not isinstance(batches, list):
+        raise ValueError("expected a list of batches")
+    last = 0
+    for order in batches:
+        if (not isinstance(order, list) or not 1 <= len(order) <= len(calls) - last
+                or any(type(pos) is not int or not last < pos <= len(calls) for pos in order)
+                or sorted(order) != list(range(min(order), min(order) + len(order)))):
+            raise ValueError("invalid batch completion order")
+        last = max(order)
     if "model_usage" in data:
         models = [row for row in calls if row["kind"] == "model"]
         usage = data["model_usage"]
@@ -138,6 +180,7 @@ class Flight:
 
     def __init__(self):
         self._rows = []
+        self._batches = []
         self._lock = threading.Lock()
         self._start = time.monotonic_ns()
         self._active = contextvars.ContextVar("flight_active", default=False)
@@ -195,11 +238,60 @@ class Flight:
         finally:
             self._active.reset(token)
 
+    async def abatch(self, jobs):
+        """Dispatch a fixed group together and collect all outcomes in finish order."""
+        if self._active.get():
+            raise ValueError("wrap leaf operations only")
+        jobs = tuple(jobs)
+        rows = _requests(jobs)
+        if not all(callable(job.handler) for job in jobs):
+            raise ValueError("recording requires a handler for every job")
+        # Reserve the whole group before any handler can produce effects.
+        with self._lock:
+            offset = len(self._rows)
+            if offset + len(rows) > MAX_CALLS:
+                raise ValueError("call limit reached")
+            start = (time.monotonic_ns() - self._start) // 1000
+            for row in rows:
+                row["start_us"] = start
+            self._rows.extend(rows)
+            slot = len(self._batches)
+            self._batches.append(None)
+
+        order = []
+
+        async def run(i):
+            token = self._active.set(True)
+            try:
+                try:
+                    value = await jobs[i].handler()
+                except Exception as exc:
+                    self._failed(rows[i], exc)
+                else:
+                    self._finish(rows[i], value)
+                order.append(offset + i + 1)
+            finally:
+                self._active.reset(token)
+
+        tasks = [asyncio.create_task(run(i)) for i in range(len(jobs))]
+        try:
+            await asyncio.gather(*tasks)
+        except BaseException:
+            for task in tasks:
+                task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
+            raise
+        with self._lock:
+            self._batches[slot] = order
+            return _completed(self._rows, order)
+
     def snapshot(self):
         with self._lock:
-            if any("result" not in row for row in self._rows):
+            if None in self._batches or any("result" not in row for row in self._rows):
                 raise ValueError("incomplete flight: pending, cancelled or invalid call")
             data = _copy({"format": FORMAT, "calls": self._rows})
+            if self._batches:
+                data["batches"] = _copy(self._batches)
         # Keep v1 event keys intact. Collect in start order even for concurrent calls.
         usage = [r.pop("_reported") for r in data["calls"] if r["kind"] == "model"]
         if usage:
@@ -220,7 +312,9 @@ class Playback:
     """Consume a tape once. A mismatch is sticky, and never falls back to live I/O."""
 
     def __init__(self, data):
-        self._calls = _validate(_copy(data))["calls"]
+        tape = _validate(_copy(data))
+        self._calls = tape["calls"]
+        self._batches = {min(order) - 1: order for order in tape.get("batches", [])}
         self._index = 0
         self._failed = False
         self._lock = threading.Lock()
@@ -232,7 +326,7 @@ class Playback:
     def call(self, name, arguments, handler=None, *, kind="tool"):
         with self._lock:
             i = self._index
-            if self._failed or i == len(self._calls):
+            if self._failed or i == len(self._calls) or i in self._batches:
                 self._failed = True
                 raise Mismatch(f"unexpected call at position {i + 1}")
             row = self._calls[i]
@@ -248,6 +342,24 @@ class Playback:
 
     async def acall(self, name, arguments, handler=None, *, kind="tool"):
         return self.call(name, arguments, kind=kind)
+
+    async def abatch(self, jobs):
+        """Match every request before returning any recorded completions."""
+        jobs = tuple(jobs)
+        with self._lock:
+            offset = self._index
+            order = self._batches.get(offset)
+            if self._failed or order is None or len(jobs) != len(order):
+                self._failed = True
+                raise Mismatch(f"unexpected batch at position {offset + 1}")
+            self._failed = True
+            for i, request in enumerate(_requests(jobs), offset):
+                row = self._calls[i]
+                if _canonical(request) != _canonical({k: row[k] for k in request}):
+                    raise Mismatch(f"request differs at position {i + 1}")
+            self._index += len(order)
+            self._failed = False
+            return _completed(self._calls, order)
 
     def verify(self):
         if self._failed or self._index != len(self._calls):

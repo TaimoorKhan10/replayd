@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 
 from examples.flight_demo import publish, record
-from replayd.flight import Flight, Playback, RecordedError, Mismatch, Metered, load
+from replayd.flight import Flight, Job, Playback, RecordedError, Mismatch, Metered, load
 from replayd.inspect_flight import report, html
 
 
@@ -411,5 +411,150 @@ class AsyncTests(unittest.IsolatedAsyncioTestCase):
         task.cancel()
         with self.assertRaises(asyncio.CancelledError):
             await task
+        with self.assertRaises(ValueError):
+            f.snapshot()
+
+
+class BatchTests(unittest.IsolatedAsyncioTestCase):
+    async def test_same_requests_different_winner(self):
+        from examples.batch_replay import resolve
+
+        with tempfile.TemporaryDirectory() as tmp:
+            paths = []
+            for replica_first in (False, True):
+                f = Flight()
+                effects = []
+                selected = await asyncio.wait_for(resolve(f, replica_first, effects), timeout=5)
+                self.assertEqual(selected, "old" if replica_first else "tested")
+                self.assertEqual(sorted(effects), [False, True])
+                path = Path(tmp) / f"{replica_first}.json"
+                f.save(path, include_payloads=True)
+                paths.append(path)
+                effects.clear()
+                with Playback.open(path) as reader:
+                    self.assertEqual(await resolve(reader, not replica_first, effects), selected)
+                self.assertFalse(effects)
+
+            # All timings can tie at microsecond resolution. Never infer the winner.
+            for path in paths:
+                tape = load(path)
+                for row in tape["calls"]:
+                    row.update(start_us=0, duration_us=0)
+                path.write_text(json.dumps(tape))
+            self.assertEqual(load(paths[0])["calls"], load(paths[1])["calls"])
+            page = Path(tmp) / "compare.html"
+            cmd = [sys.executable, "-S", "-m", "replayd", "flight", paths[1], "--baseline",
+                   paths[0], "--fail-on-change", "--json", "--html", page]
+            result = await asyncio.to_thread(subprocess.run, cmd, capture_output=True, timeout=10)
+            self.assertEqual(result.returncode, 1, result.stderr)
+            data = json.loads(result.stdout)
+            self.assertEqual(data["differences"], [{"position": i, "fields": ["batch"]} for i in (1, 2)])
+            self.assertEqual(data["candidate"]["events"][0]["batch"], {"start": 1, "size": 2, "finish": 2})
+            self.assertNotIn("replica", page.read_text(encoding="utf-8"))
+            with Playback.open(paths[1]) as reader:
+                self.assertEqual(await resolve(reader, False, []), "old")
+
+    async def test_partial_failure_and_repeated_requests(self):
+        async def fail():
+            raise TimeoutError("CANARY")
+
+        async def answer():
+            return Metered({"items": [5]}, 3, 2, 0)
+
+        f = Flight()
+        f.call("start", {}, lambda: None)
+        jobs = [Job("same", {}, fail), Job("same", {}, answer, kind="model")]
+        settled = await f.abatch(jobs)
+        self.assertEqual([(c.index, c.error) for c in settled], [(0, "TimeoutError"), (1, None)])
+        await f.abatch([Job("read", {}, answer), Job("read", {}, answer)])
+        f.call("end", {}, lambda: True)
+        settled[1].value["items"].clear()
+        tape = f.snapshot()
+        self.assertNotIn("CANARY", json.dumps(tape))
+        self.assertEqual(tape["batches"], [[2, 3], [4, 5]])
+        self.assertEqual(report(tape)["candidate"]["failures"], 1)
+        with Playback(tape) as p:
+            p.call("start", {})
+            values = await p.abatch([Job("same", {}), Job("same", {}, kind="model")])
+            self.assertEqual(values[0].error, "TimeoutError")
+            self.assertEqual(values[1].value, {"items": [5]})
+            self.assertEqual([c.index for c in await p.abatch([Job("read", {})] * 2)], [0, 1])
+            self.assertTrue(p.call("end", {}))
+
+    async def test_fail_closed_on_changed_group_and_malformed_metadata(self):
+        async def ok():
+            return True
+
+        jobs = [Job("a", {}, ok), Job("b", {}, ok)]
+        f = Flight()
+        await f.abatch(jobs)
+        tape = f.snapshot()
+        for bad in (None, [[]], [[True, 2]], [[1, 1]], [[1, 3]], [[2], [1]], [[1], [1, 2]]):
+            with self.assertRaises(ValueError):
+                Playback(dict(tape, batches=bad))
+        for other in (jobs[:1], jobs[::-1], [jobs[0], Job("b", {"changed": True})]):
+            reader = Playback(tape)
+            with self.assertRaises(Mismatch):
+                await reader.abatch(other)
+            with self.assertRaises(Mismatch):
+                await reader.abatch(jobs)
+        with self.assertRaises(Mismatch):
+            Playback(tape).call("a", {})
+        del tape["batches"]
+        with self.assertRaises(Mismatch):
+            await Playback(tape).abatch(jobs)
+
+    async def test_invalid_result_drains_sibling_and_limit_is_atomic(self):
+        async def invalid():
+            return object()
+
+        closed = asyncio.Event()
+
+        async def wait():
+            try:
+                await asyncio.Event().wait()
+            finally:
+                closed.set()
+
+        f = Flight()
+        with self.assertRaises(ValueError):
+            await asyncio.wait_for(f.abatch([Job("wait", {}, wait), Job("invalid", {}, invalid)]), 5)
+        self.assertTrue(closed.is_set())
+        with self.assertRaises(ValueError):
+            f.snapshot()
+
+        full = Flight()
+        full.call("already", {}, lambda: True)
+        with self.assertRaisesRegex(ValueError, "limit"):
+            await full.abatch([Job("write", {}, invalid)] * 1000)
+        self.assertEqual(len(full.snapshot()["calls"]), 1)
+
+    async def test_preflight_and_cancel(self):
+        f = Flight()
+        effects = []
+        started = asyncio.Event()
+        cleaned = asyncio.Event()
+
+        async def wait():
+            effects.append(1)
+            started.set()
+            try:
+                await asyncio.Event().wait()
+            finally:
+                cleaned.set()
+
+        job = Job("wait", {}, wait)
+        for jobs in ([], [job, Job("missing", {})], [job, Job("bad", {"x": object()}, wait)]):
+            with self.assertRaises(ValueError):
+                await f.abatch(jobs)
+        self.assertFalse(effects)
+        task = asyncio.create_task(f.abatch([job]))
+        await asyncio.wait_for(started.wait(), timeout=5)
+        with self.assertRaises(ValueError):
+            f.snapshot()
+        task.cancel()
+        with self.assertRaises(asyncio.CancelledError):
+            await task
+        self.assertTrue(cleaned.is_set())
         with self.assertRaises(ValueError):
             f.snapshot()

@@ -67,6 +67,28 @@ assert outbox == ["ready"]
 - The recorder re-raises the original exception. Playback reconstructs built-in TimeoutError, ConnectionError, FileNotFoundError, PermissionError, ValueError and RuntimeError with a generic message. Other classes become RecordedError. Code branching on exception text, attributes or custom subclasses may behave differently. Cancelled or incomplete recordings cannot be saved.
 - Return `Metered(value, input_tokens, output_tokens, cost_microusd)` to supply usage. One USD equals 1,000,000 microUSD. Omitted fields default to `None`. [Check reporting coverage](#require-model-usage-in-ci) before relying on a total. The demo supplies illustrative numbers. Use provider billing records for actual spend.
 
+## Replay a batch in completion order
+
+A primary returns the tested build and a replica returns an old one. A controller that takes the first successful reply can select either build even when both requests and both responses stay the same. Run [the offline example](../examples/batch_replay.py) with `python -S -m examples.batch_replay`. Two event-controlled schedules reproduce both decisions with zero reads during playback.
+
+Use `abatch` for a fixed group of independent asyncio calls whose outcomes you collect before making a decision.
+
+```python
+from replayd.flight import Job
+
+async def lookup(io, read):
+    settled = await io.abatch([
+        Job("resolve", {"source": "primary"}, lambda: read("primary")),
+        Job("resolve", {"source": "replica"}, lambda: read("replica")),
+    ])
+    return [(item.index, item.value, item.error) for item in settled]
+```
+
+- Use a `Flight` or `Playback` as `io`. Pass zero-argument callbacks returning awaitables. Recording dispatches all jobs and waits for every result. Each completion carries the zero-based input index, the returned JSON value and an error label. A successful call has `error=None`. A handler exception produces a failure entry with `value=None`, without its message. Check errors before using values. Cancelling the batch cancels unfinished jobs and prevents saving the incomplete recording. Effects that already occurred remain.
+- Playback matches the entire group in submission order and returns completions in recorded order without invoking callbacks. Include a stable source or other identifier in arguments when jobs have distinct meanings. Playback cannot distinguish requests with identical names, kinds and arguments. Separate `acall` invocations still return immediately during playback. Neither API simulates arbitrary task scheduling.
+- In a raw flight, `batches` lists one-based call positions in completion order for each group. Durations include time since shared dispatch. Equal timestamps do not obscure the winner. Older files without batch evidence still work with `call` and `acall`. Replaying an ungrouped sequence as a batch or splitting a recorded batch raises `Mismatch`.
+- Use `flight --baseline ... --fail-on-change` to catch grouping or finish-order changes. The **Changes** filter shows affected calls and their completion rank. Request-only `diff` ignores completion order. Timing exports omit batch metadata.
+
 ## Data handling
 
 `live.save("session.flight.json", include_payloads=True)` stores **raw input and output** for playback. Use sanitized data, restrict file access and keep recordings outside source control. This checkout ignores `*.flight.json` and `*.flight.html`. Add those rules in your own repository. Other filenames and previously tracked files are not protected. A handler can already have changed external state if its return value fails validation. Never retry a write solely because recording failed. Use `Playback.open("session.flight.json")` to read it. File limits are 8 MiB and 1,000 calls. New files request mode 0600 on POSIX.
@@ -99,7 +121,7 @@ The integration test pipes the same synthetic export through the strict Python C
 
 ## Reading a comparison
 
-The first change is positional and considers kind, name, JSON arguments, error class and result in that order. JSON `differences` lists every changed field at each position without its value. Insertions can shift all later positions. Use the HTML **Changes** filter to inspect them. Elapsed time spans the first invocation through the final completion, including intervening gaps. Repeats count each additional identical request, including intentional polls and reads.
+The first change is positional and considers kind, name, JSON arguments, error class, result and batch metadata in that order. JSON `differences` lists every changed field at each position without its value. Insertions can shift all later positions. Use the HTML **Changes** filter to inspect them. Elapsed time spans the first invocation through the final completion, including intervening gaps. Repeats count each additional identical request, including intentional polls and reads.
 
 Choose the evidence your check needs. The three commands below each exit 1 on the demo files.
 

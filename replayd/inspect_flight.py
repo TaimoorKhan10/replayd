@@ -32,6 +32,10 @@ def _summarize(tape, labels, names):
             for k in visible["missing_usage"]:
                 coverage["missing"][k].append(position)
         events.append(visible)
+    for order in tape.get("batches", []):
+        start = min(order)
+        for rank, pos in enumerate(order, 1):
+            events[pos - 1]["batch"] = {"start": start, "size": len(order), "finish": rank}
     return {
         "events": events, "calls": len(rows), "model_usage": coverage,
         "failures": sum(r["error"] is not None for r in rows),
@@ -57,6 +61,8 @@ def report(candidate, baseline=None, *, names=False):
                 a, b = baseline["calls"][i], candidate["calls"][i]
                 fields = [key for key in ("kind", "name", "arguments", "error", "result")
                           if _canonical(a[key]) != _canonical(b[key])]
+                if ref["events"][i].get("batch") != current["events"][i].get("batch"):
+                    fields.append("batch")
             if fields:
                 differences.append({"position": i + 1, "fields": fields})
         result["differences"] = differences
