@@ -29,11 +29,11 @@ footer{margin-top:28px}a{color:#206453}
 @media(max-width:680px){.metrics{grid-template-columns:repeat(2,1fr)}.row{padding:12px 9px;gap:5px}.metric{padding:11px}nav{gap:5px}button{padding:6px 8px}}
 </style></head><body><main>
 <header><strong>▰ replayd</strong><small>FLIGHT REVIEW &nbsp; / &nbsp; OFFLINE</small></header>
-<h1 id="title">Recorded calls</h1><p class="quiet" id="summary"></p>
+<h1 id="title">Recorded calls</h1><div class="quiet" id="summary"></div>
 <div class="metrics" id="metrics"></div>
 <div class="flex"><h2>Call timeline</h2><nav aria-label="Filter timeline" id="filters"></nav></div>
 <div id="chart"></div><div id="details" aria-live="polite"></div>
-<footer>Times are relative to the first call in each run. Costs and tokens come from the recorder. Zero may mean unreported. Repetition indicates identical requests, not necessarily duplicate effects. Payloads are omitted.<br>
+<footer>Times are relative to the first call in each run. Costs and tokens come from the recorder. Model totals exclude unreported amounts. Tool zeros may mean unreported. Repetition indicates identical requests, not necessarily duplicate effects. Payloads are omitted.<br>
 <a href="https://github.com/TaimoorKhan10/replayd/blob/main/docs/flight.md" rel="noreferrer">Record your own run ↗</a></footer>
 </main><script type="application/json" id="data">__FLIGHT_DATA__</script>
 <script>
@@ -52,12 +52,22 @@ el("summary").textContent=data.demo?
 for(const key of data.violations||[]){
  const check=data.limits?.[key];
  const message=check?key+" · "+check.observed+" > "+check.limit:
-  key==="behavior_change"?"Recorded behavior changed":"Over budget · "+key;
+  key==="behavior_change"?"Recorded behavior changed":"Usage check failed · "+key.replaceAll("_"," ");
  add(el("summary"),"p",message,"red");
 }
 for(const [key,label,fmt] of [["span_us","Elapsed",time],["failures","Failed calls",String],["repeats","Repeated calls",String],["cost_microusd","Reported USD",x=>"$"+(x/1e6).toFixed(6)]]){
  const item=add(el("metrics"),"div","","metric");add(item,"small",label);add(item,"div",fmt(c[key]),"value");
  if(b)add(item,"small","Base "+fmt(b[key]));
+}
+const hasGap=e=>e.missing_usage?.length>0;
+let gaps=false;
+for(const [label,run] of [["Candidate",c],["Baseline",b]]){
+ if(!run)continue;
+ const count=run.events.filter(hasGap).length;
+ if(count){
+  gaps=true;
+  add(el("summary"),"p",label+" · Incomplete usage for "+count+" model "+(count===1?"call":"calls")+". Select Usage gaps to inspect.","quiet");
+ }
 }
 let active="All";
 const scale=Math.max(1,c.span_us,b?b.span_us:0);
@@ -66,7 +76,8 @@ function inspect(row,run,event,i){
  const box=el("details");box.replaceChildren();
  add(box,"small",run+" / "+event.kind.toUpperCase()+" "+(i+1)+" / ATTEMPT "+event.attempt);
  add(box,"p",event.label+" · "+(event.error||"Returned")+" · "+time(event.duration_us));
- add(box,"small",event.input_tokens+" tokens in / "+event.output_tokens+" out · "+event.cost_microusd+" microUSD");
+ const amount=k=>event.missing_usage?.includes(k)?"unreported":event[k];
+ add(box,"small",amount("input_tokens")+" tokens in / "+amount("output_tokens")+" out · "+amount("cost_microusd")+" microUSD");
  if(data.demo)add(box,"p",event.error?"The write succeeded, but the acknowledgement was lost.":i===2?
  (run==="Candidate"?"A second post duplicates the first.":"The lookup confirms the original write."): "The draft is identical in both runs.");
 }
@@ -78,6 +89,7 @@ function render(){
   const hd=add(chart,"div","","hd flex");add(hd,"b",!b?"Recorded run":name);add(hd,"small",run.calls+" calls · "+time(run.span_us));
   let shown=0;
   run.events.forEach((e,i)=>{
+   if(active==="Usage gaps"&&!hasGap(e))return;
    if(active==="Failures"&&!e.error||active==="Repeats"&&e.attempt<2||active==="Models"&&e.kind!=="model")return;
    shown++;
    const row=add(chart,"button","","row");row.setAttribute("aria-pressed","false");
@@ -94,7 +106,9 @@ function render(){
  }
  if(first)(selected||first).click();else el("details").textContent="Choose another filter to inspect a call.";
 }
-for(const label of ["All","Failures","Repeats","Models"]){
+const filters=["All","Failures","Repeats","Models"];
+if(gaps)filters.push("Usage gaps");
+for(const label of filters){
  add(el("filters"),"button",label).onclick=()=>{active=label;render()};
 }
 render();

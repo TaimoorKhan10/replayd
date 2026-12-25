@@ -5,14 +5,16 @@ import json
 from pathlib import Path
 
 from .diff import _canonical
-from .flight import load, write_new
+from .flight import USAGE_FIELDS, load, write_new
 
 
 def _summarize(tape, labels, names):
     events = []
     counts = {}
     rows = tape["calls"]
-    for row in rows:
+    declarations = iter(tape.get("model_usage", []))
+    coverage = {"calls": 0, "missing": {k: [] for k in USAGE_FIELDS}}
+    for position, row in enumerate(rows, 1):
         key = row["kind"], row["name"]
         alias = labels.setdefault(key, f'{key[0]} {len(labels) + 1}')
         request = _canonical([*key, row["arguments"]])
@@ -20,13 +22,22 @@ def _summarize(tape, labels, names):
         visible = {k: row[k] for k in ("kind", "start_us", "duration_us", "error",
                                         "input_tokens", "output_tokens", "cost_microusd")}
         visible.update(label=key[1] if names else alias, attempt=counts[request])
+        if row["kind"] == "model":
+            coverage["calls"] += 1
+            supplied = next(declarations, None)
+            if supplied is None:
+                # Legacy files collapsed omissions and explicit zeros.
+                supplied = [k for k in USAGE_FIELDS if row[k] and row["error"] is None]
+            visible["missing_usage"] = [k for k in USAGE_FIELDS if k not in supplied]
+            for k in visible["missing_usage"]:
+                coverage["missing"][k].append(position)
         events.append(visible)
     return {
-        "events": events, "calls": len(rows),
+        "events": events, "calls": len(rows), "model_usage": coverage,
         "failures": sum(r["error"] is not None for r in rows),
         "repeats": len(rows) - len(counts),
         "span_us": max(r["start_us"] + r["duration_us"] for r in rows) - rows[0]["start_us"],
-        **{k: sum(r[k] for r in rows) for k in ("input_tokens", "output_tokens", "cost_microusd")},
+        **{k: sum(r[k] for r in rows) for k in USAGE_FIELDS},
     }
 
 
@@ -37,7 +48,8 @@ def report(candidate, baseline=None, *, names=False):
     result = {"candidate": current}
     if ref:
         result["baseline"] = ref
-        result["delta"] = {k: current[k] - ref[k] for k in ref if k != "events"}
+        result["delta"] = {k: current[k] - ref[k] for k in ref
+                           if k not in ("events", "model_usage")}
         result["first_difference"] = None
         for i in range(max(ref["calls"], current["calls"])):
             why = "call count"
@@ -73,6 +85,8 @@ def add_command(commands):
     parser.add_argument("--html", metavar="NEW_FILE")
     parser.add_argument("--names", action="store_true", help="include tool and model labels")
     parser.add_argument("--json", action="store_true")
+    parser.add_argument("--require-model-usage", choices=("cost", "tokens", "all"),
+                        help="require model calls with reported usage in every supplied flight")
     parser.add_argument("--fail-on-change", action="store_true",
                         help="fail on changed requests or outcomes (requires --baseline)")
     for key in BUDGET_FIELDS:
@@ -90,6 +104,20 @@ def run(args):
     run = summary["candidate"]
     violations = []
     limits = {}
+    if args.require_model_usage:
+        required = {"cost": ("cost_microusd",), "tokens": ("input_tokens", "output_tokens"),
+                    "all": USAGE_FIELDS}[args.require_model_usage]
+        summary["required_model_usage"] = list(required)
+        for side in ("candidate", "baseline"):
+            if side not in summary:
+                continue
+            coverage = summary[side]["model_usage"]
+            if not coverage["calls"]:
+                violations.append(side + "_no_model_calls")
+            else:
+                for field in required:
+                    if coverage["missing"][field]:
+                        violations.append(side + "_missing_" + field)
     if args.fail_on_change:
         if "baseline" not in summary:
             raise BudgetError("--fail-on-change requires --baseline")
@@ -122,9 +150,17 @@ def run(args):
             diff = summary["first_difference"]
             print("First difference: " + ("#{position} {field}".format(**diff)
                                           if diff else "none"))
+        for side in ("candidate", "baseline"):
+            if side in summary:
+                for field, positions in summary[side]["model_usage"]["missing"].items():
+                    if positions:
+                        print(f"{side}: unreported {field} on {len(positions)} model call(s), "
+                              f"first at #{positions[0]}")
         for key in violations:
             if key in limits:
                 print(f"Over budget: {key} {limits[key]['observed']} > {limits[key]['limit']}")
-            else:
+            elif key == "behavior_change":
                 print("Recorded behavior changed.")
+            else:
+                print("Required model usage unavailable: " + key.replace("_", " "))
     return int(bool(violations))

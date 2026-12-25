@@ -20,7 +20,7 @@ python -S -m examples.flight_demo
 python -S -m replayd flight retry.flight.json --baseline lookup.flight.json --html review.html --names
 ```
 
-Open `review.html` and select **Repeats**. The tracker sees one write in the baseline, two in the candidate and zero during playback. [Python SDK, async capture and CI budgets](docs/flight.md) · [Reproduction](examples/flight_demo.py). Flight files contain raw payloads. [Export only call timing for Runspan](docs/flight.md#share-timing-without-payloads) before sharing a timeline.
+Open `review.html` and select **Repeats**. The tracker sees one write in the baseline, two in the candidate and zero during playback. [Python SDK, async capture and CI budgets](docs/flight.md) · [Require model usage in CI](docs/flight.md#require-model-usage-in-ci) · [Reproduction](examples/flight_demo.py). Flight files contain raw payloads. [Export only call timing for Runspan](docs/flight.md#share-timing-without-payloads) before sharing a timeline.
 
 **Framework examples** · [OpenAI Agents SDK with scripted model turns](docs/flight.md#openai-agents-sdk) · [MCP tool failures and offline playback](docs/flight.md#mcp-tool-calls)
 

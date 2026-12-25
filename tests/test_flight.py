@@ -238,7 +238,102 @@ class FlightTests(unittest.TestCase):
         self.assertIn("Flight review", page.read_text(encoding="utf-8"))
 
 
+class ModelUsageTests(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.path = Path(folder.name) / "model.json"
+
+    def check(self, tape, code, *flags, baseline=None):
+        self.path.write_text(json.dumps(tape))
+        cmd = [sys.executable, "-S", "-m", "replayd", "flight", self.path, "--json", *flags]
+        if baseline is not None:
+            other = self.path.with_name("baseline.json")
+            other.write_text(json.dumps(baseline))
+            cmd.extend(["--baseline", other])
+        res = subprocess.run(cmd, capture_output=True, text=True, timeout=10)
+        self.assertEqual(res.returncode, code, res.stderr)
+        self.assertNotIn("CANARY", res.stdout + res.stderr)
+        if code == 2:
+            self.assertEqual(res.stdout, "")
+            return
+        return json.loads(res.stdout)
+
+    def model(self, value):
+        f = Flight()
+        f.call("CANARY", {}, lambda: "ok")
+        f.call("CANARY", {"prompt": "CANARY"}, lambda: value, kind="model")
+        return f.snapshot()
+
+    def test_explicit_zero_and_partial_measurements(self):
+        zero = self.model(Metered("CANARY", 12, 0, 0))
+        partial = self.model(Metered("CANARY", 12, 0))
+        self.assertEqual(self.check(zero, 0, "--require-model-usage", "all",
+                                    "--max-cost-microusd", "0")["violations"], [])
+        self.check(partial, 0, "--require-model-usage", "tokens")
+        result = self.check(partial, 1, "--require-model-usage", "cost",
+                            "--max-extra-cost-microusd", "0", "--fail-on-change", baseline=zero)
+        self.assertEqual(result["violations"], ["candidate_missing_cost_microusd"])
+        self.assertEqual(result["candidate"]["model_usage"]["missing"]["cost_microusd"], [2])
+        self.assertIsNone(result["first_difference"])
+        self.assertNotIn("CANARY", html(result))
+        reverse = self.check(zero, 1, "--require-model-usage", "all", baseline=partial)
+        self.assertEqual(reverse["violations"], ["baseline_missing_cost_microusd"])
+        self.check(self.model(Metered("ok", cost_microusd=1)), 0, "--require-model-usage", "cost")
+        self.check(self.model("ok"), 0, "--max-cost-microusd", "0")
+
+    def test_legacy_replay_and_conservative_zeros(self):
+        tape = self.model(Metered("ok", 3, 0, 7))
+        del tape["model_usage"]
+        with Playback(tape) as reader:
+            reader.call("CANARY", {})
+            self.assertEqual(reader.call("CANARY", {"prompt": "CANARY"}, kind="model"), "ok")
+        self.check(tape, 0, "--require-model-usage", "cost")
+        result = self.check(tape, 1, "--require-model-usage", "tokens")
+        self.assertEqual(result["violations"], ["candidate_missing_output_tokens"])
+
+    def test_failed_missing_and_invalid_usage(self):
+        f = Flight()
+        f.call("tool", {}, lambda: Metered("ok", 1, 1, 1))
+        result = self.check(f.snapshot(), 1, "--require-model-usage", "all")
+        self.assertEqual(result["violations"], ["candidate_no_model_calls"])
+
+        def fail():
+            raise TimeoutError("CANARY")
+
+        with self.assertRaises(TimeoutError):
+            f.call("model", {}, fail, kind="model")
+        self.check(f.snapshot(), 1, "--require-model-usage", "cost")
+        self.check(dict(f.snapshot(), model_usage=[["cost_microusd"]]), 2)
+        tape = self.model(Metered("ok", 2))
+        for bad in (None, [], [None], [[]], [["CANARY"]], [["input_tokens"] * 2], [[{}]]):
+            with self.assertRaises(ValueError):
+                Playback(dict(tape, model_usage=bad))
+        with self.assertRaises(ValueError):
+            self.model(Metered("ok", cost_microusd=False))
+
+
 class AsyncTests(unittest.IsolatedAsyncioTestCase):
+    async def test_model_usage_follows_invocation_order(self):
+        f = Flight()
+        ready = asyncio.Event()
+
+        async def first():
+            await ready.wait()
+            return Metered("a", cost_microusd=0)
+
+        async def second():
+            ready.set()
+            return Metered("b", 0, 1)
+
+        await asyncio.gather(f.acall("a", {}, first, kind="model"),
+                             f.acall("b", {}, second, kind="model"))
+        tape = f.snapshot()
+        self.assertEqual(tape["model_usage"], [["cost_microusd"], ["input_tokens", "output_tokens"]])
+        tape["model_usage"].clear()
+        missing = report(f.snapshot())["candidate"]["model_usage"]["missing"]
+        self.assertEqual(missing, {"input_tokens": [1], "output_tokens": [1], "cost_microusd": [2]})
+
     async def test_out_of_order(self):
         io = Flight()
         lock = asyncio.Event()

@@ -12,6 +12,7 @@ from pathlib import Path
 from .diff import _canonical, _decode
 
 FORMAT = "replayd.flight/1"
+USAGE_FIELDS = ("input_tokens", "output_tokens", "cost_microusd")
 MAX_CALLS = 1000
 MAX_BYTES = 8 * 1024 * 1024
 MAX_INT = (2**53 - 1) // MAX_CALLS
@@ -29,17 +30,21 @@ class RecordedError(Exception):
 
 @dataclass(frozen=True)
 class Metered:
-    """Return this from a live handler to attach measured or estimated usage."""
+    """Attach usage. None means unreported, including when a field is omitted."""
     value: object
-    input_tokens: int = 0
-    output_tokens: int = 0
-    cost_microusd: int = 0
+    input_tokens: int | None = None
+    output_tokens: int | None = None
+    cost_microusd: int | None = None
 
 
 def _count(n):
     if type(n) is not int or not 0 <= n <= MAX_INT:
         raise ValueError("expected a bounded nonnegative integer")
     return n
+
+
+def _amount(value):
+    return 0 if value is None else _count(value)
 
 
 def _json(value, depth=0):
@@ -97,6 +102,18 @@ def _validate(data):
         if row["start_us"] < previous:
             raise ValueError("events out of invocation order")
         previous = row["start_us"]
+    if "model_usage" in data:
+        models = [row for row in calls if row["kind"] == "model"]
+        usage = data["model_usage"]
+        if not isinstance(usage, list) or len(usage) != len(models):
+            raise ValueError("expected one usage entry per model call")
+        for row, fields in zip(models, usage):
+            if (not isinstance(fields, list) or len(fields) > len(USAGE_FIELDS)
+                    or any(k not in USAGE_FIELDS for k in fields)
+                    or len(set(fields)) != len(fields)
+                    or any(row[k] and k not in fields for k in USAGE_FIELDS)
+                    or (row["error"] is not None and fields)):
+                raise ValueError("invalid model usage declaration")
     return data
 
 
@@ -141,10 +158,12 @@ class Flight:
         usage = value if isinstance(value, Metered) else Metered(value)
         result = _copy(usage.value)
         with self._lock:
-            row.update(duration_us=end - row["start_us"], error=error,
-                       input_tokens=_count(usage.input_tokens),
-                       output_tokens=_count(usage.output_tokens),
-                       cost_microusd=_count(usage.cost_microusd), result=result)
+            if row["kind"] == "model":
+                row["_reported"] = [k for k in USAGE_FIELDS if getattr(usage, k) is not None]
+            row.update(duration_us=end - row["start_us"], error=error, result=result,
+                       input_tokens=_amount(usage.input_tokens),
+                       output_tokens=_amount(usage.output_tokens),
+                       cost_microusd=_amount(usage.cost_microusd))
         return usage.value
 
     def _failed(self, row, exc):
@@ -180,7 +199,12 @@ class Flight:
         with self._lock:
             if any("result" not in row for row in self._rows):
                 raise ValueError("incomplete flight: pending, cancelled or invalid call")
-            return _validate(_copy({"format": FORMAT, "calls": self._rows}))
+            data = _copy({"format": FORMAT, "calls": self._rows})
+        # Keep v1 event keys intact. Collect in start order even for concurrent calls.
+        usage = [r.pop("_reported") for r in data["calls"] if r["kind"] == "model"]
+        if usage:
+            data["model_usage"] = usage
+        return _validate(data)
 
     def save(self, path, *, include_payloads):
         """Explicit opt-in. Raw recordings can contain credentials and private data."""

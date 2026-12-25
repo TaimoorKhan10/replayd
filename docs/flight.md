@@ -45,7 +45,7 @@ assert outbox == ["ready"]
 - Recording invokes the actual callback. Playback never invokes it. **Code outside these callbacks still runs**, including argument evaluation, file access, logging and network calls. This is not a sandbox. Keep untrusted code out of the controller.
 - A mismatch raises `Mismatch` with a one-based position. The reader stays failed, even if the exception is caught. On a normal context exit it also checks for unconsumed calls. Use a fresh reader per replay.
 - The recorder re-raises the original exception. Playback reconstructs built-in TimeoutError, ConnectionError, FileNotFoundError, PermissionError, ValueError and RuntimeError with a generic message. Other classes become RecordedError. Code branching on exception text, attributes or custom subclasses may behave differently. Cancelled or incomplete recordings cannot be saved.
-- Return `Metered(value, input_tokens, output_tokens, cost_microusd)` to supply usage. One USD equals 1,000,000 microUSD. Missing usage and failed handlers contribute zero. The demo supplies illustrative numbers. Use provider billing records for actual spend.
+- Return `Metered(value, input_tokens, output_tokens, cost_microusd)` to supply usage. One USD equals 1,000,000 microUSD. Omitted fields default to `None`. [Check reporting coverage](#require-model-usage-in-ci) before relying on a total. The demo supplies illustrative numbers. Use provider billing records for actual spend.
 
 ## Data handling
 
@@ -93,9 +93,32 @@ python -S -m replayd flight retry.flight.json --baseline lookup.flight.json --ma
 - **Requests and outcomes** — `flight --fail-on-change` checks the full sequence, including model calls and recorded results. Event 3 changes name here. Even with identical requests, a changed reply or exception class fails this check. Use deterministic fixtures because any change counts. Timing and usage are checked separately.
 - **Allowed increases** — The demo has one extra repeated request. The third command reports `extra_repeats` with observed 1 and limit 0. Use `--max-extra-<metric> N` for candidate minus baseline, or `--max-<metric> N` for an absolute ceiling. Both can apply together. Metrics are `calls`, `failures`, `repeats`, `input-tokens`, `output-tokens`, `cost-microusd` and `span-us`. Equal values pass. Decreases pass the increase check. Choose a timing allowance that accounts for measurement noise.
 
-Use raw recordings for both sides. Timing-only exports cannot establish request identity. With `flight`, missing a required baseline or supplying a negative ceiling exits 2. JSON includes every configured numeric check under `limits` and all failed checks under `violations`. Only compare usage from similarly instrumented runs because unreported usage counts as zero.
+Use raw recordings for both sides. Timing-only exports cannot establish request identity. With `flight`, missing a required baseline or supplying a negative ceiling exits 2. JSON includes every configured numeric check under `limits` and all failed checks under `violations`. Pair token and cost ceilings with a coverage requirement when missing data should fail the check.
 
 The [demo](../examples/flight_demo.py) uses measured local timings. To generate a reproducible walkthrough with illustrative timing, run `python -S -m examples.flight_report`. To exercise the isolated test suite, run `python -S -m unittest discover -s tests -p test_flight.py -v`.
+
+## Require model usage in CI
+
+A cost ceiling can pass when a model adapter stops reporting cost. Run this command on the two demo files. It exits 0 because each model call reports both token counts and cost, and the reported cost stays the same.
+
+```bash
+python -S -m replayd flight retry.flight.json --baseline lookup.flight.json --require-model-usage all --max-extra-cost-microusd 0 --json
+```
+
+Choose `cost` for microUSD, `tokens` for both input and output, or `all` for all three fields. Each supplied recording needs at least one model call and every model call must report the requested fields. Failed model calls have no usage. Missing evidence exits 1 even if the numeric limit passes. Tool calls contribute to numeric totals when metered but cannot satisfy model coverage.
+
+```python
+from replayd.flight import Flight, Metered
+
+io = Flight()
+io.call("draft", {}, lambda: Metered("ok", 12, 0), kind="model")
+io.call("review", {}, lambda: Metered("ok", 12, 0, 0), kind="model")
+io.save("partial.flight.json", include_payloads=True)
+```
+
+Here `--require-model-usage tokens` passes. With `--require-model-usage cost`, the first call fails and the second reports an explicit zero. JSON lists one-based call positions in `candidate.model_usage.missing.cost_microusd`. Select **Usage gaps** in the HTML report to inspect incomplete model calls. Coverage checks what the handler supplied. Estimated amounts and incorrect values still count as supplied.
+
+The recorder keeps numeric event fields for existing readers. New raw flights with model calls add a top-level `model_usage` list of supplied field names per model call in invocation order. Older flights remain replayable. For those files only positive amounts on successful model calls establish coverage because their zeros are ambiguous. Without the flag, numeric budgets retain their previous behavior and unreported fields contribute zero. Timing-only exports omit this metadata.
 
 ## OpenAI Agents SDK
 
