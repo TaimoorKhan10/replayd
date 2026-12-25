@@ -100,7 +100,28 @@ Start in report mode, then remove `fail-on-change: "false"` to fail on any chang
 
 - Outputs are `changed` (true or false), `added`, `removed` and `modified` (counts). Read them with `steps.trace.outputs.changed` and the corresponding count names.
 - Each file must resolve inside the workspace, contain a [supported trace](#compare-your-own-traces) and fit within 2 MiB and 1,000 calls. Invalid input or two empty traces fail even in report mode.
-- Only recorded calls and arguments are compared. A recorded request to run tests cannot prove that the tests passed. Keep your test runner's own checks.
+- The default `mode: tools` compares tool requests and arguments. Keep your test runner's own checks. A request to run tests cannot prove they passed.
+
+### Catch the wrong build in GitHub Actions
+
+The [offline release demo](#try-a-release-failure-offline) makes identical requests against two different builds. The default check passes. Use `mode: flight` on two **raw synthetic recordings** to catch the changed receipt. After checkout and Python setup in this repo, try these steps.
+
+```yaml
+- run: python -S -m replayd demo --out incident
+- uses: ./
+  id: receipt
+  with:
+    mode: flight
+    before: incident/stable.flight.json
+    after: incident/drift.flight.json
+    fail-on-change: "false"
+```
+
+In another repository, replace `./` with `TaimoorKhan10/replayd@main` pinned to a reviewed commit and supply your own fixtures. Keep private recordings out of source control and shared runners. The action emits counts and a fixed field label. GitHub can display the input paths.
+
+- The demo reports `changed=true`, `modified=2`, `first-position=2` and `first-field=result`. Remove `fail-on-change: "false"` to block on this difference.
+- Flight mode compares model and tool calls by position, including requests, results, error labels and async batch grouping or finish order. It ignores timing and usage. Use the [flight CLI](docs/flight.md) to check budgets. A timing export or a plain trace fails validation in flight mode.
+- `modified` counts differing positions shared by both recordings. `added` and `removed` count positions past the shorter recording. Inserting a call can shift later positions. The first difference uses a one-based index and one of `kind`, `name`, `arguments`, `error`, `result`, `batch` or `call-count`. Identical flights return `0` and `none`. Both first-difference outputs are empty in tools mode.
 
 [Action definition](action.yml) · [Workflow using both modes](.github/workflows/tests.yml) · [Process tests](tests/test_action.py)
 

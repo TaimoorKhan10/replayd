@@ -147,3 +147,25 @@ jobs:
         with:
           before: examples/baseline.json
           after: examples/baseline.json
+      - name: Generate a release with identical requests and changed results
+        run: python -S -m replayd demo --out incident
+      - name: Verify tool requests still match
+        uses: ./
+        with:
+          before: incident/stable.flight.json
+          after: incident/drift.flight.json
+      - name: Inspect full recording in report mode
+        id: receipt
+        uses: ./
+        with:
+          mode: flight
+          before: incident/stable.flight.json
+          after: incident/drift.flight.json
+          fail-on-change: "false"
+      - name: Locate the changed deployment receipt
+        env:
+          CHANGED: ${{ steps.receipt.outputs.changed }}
+          POSITION: ${{ steps.receipt.outputs.first-position }}
+          FIELD: ${{ steps.receipt.outputs.first-field }}
+          MODIFIED: ${{ steps.receipt.outputs.modified }}
+        run: test "$CHANGED/$POSITION/$FIELD/$MODIFIED" = true/2/result/2

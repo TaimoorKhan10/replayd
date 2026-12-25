@@ -1,5 +1,5 @@
 name: replayd trace diff
-description: Compare recorded agent tool calls and report counts in the job summary.
+description: Compare tool requests or full flight outcomes and report differences without payloads.
 author: Taimoor Khan
 branding:
   color: green
@@ -11,28 +11,38 @@ inputs:
   after:
     description: Candidate trace or raw flight JSON path relative to the workspace
     required: true
+  mode:
+    description: Compare tool requests (tools) or raw recording requests, outcomes and batch order (flight)
+    default: "tools"
   fail-on-change:
-    description: Fail the step on any tool call change
+    description: Fail on differences in the selected mode
     default: "true"
 outputs:
   changed:
     description: Whether any recorded calls differ
     value: ${{ steps.check.outputs.changed }}
   added:
-    description: Number of added calls
+    description: Added tool calls, or extra candidate positions in flight mode
     value: ${{ steps.check.outputs.added }}
   removed:
-    description: Number of removed calls
+    description: Removed tool calls, or extra baseline positions in flight mode
     value: ${{ steps.check.outputs.removed }}
   modified:
-    description: Number of calls with changed arguments
+    description: Changed tool arguments, or changed shared positions in flight mode
     value: ${{ steps.check.outputs.modified }}
+  first-position:
+    description: First differing one-based flight position, zero for identical flights, empty in tools mode
+    value: ${{ steps.check.outputs.first-position }}
+  first-field:
+    description: First differing flight field, none for identical flights, empty in tools mode
+    value: ${{ steps.check.outputs.first-field }}
 runs:
   using: composite
   steps:
     - id: check
       shell: bash
       env:
+        REPLAYD_MODE: ${{ inputs.mode }}
         BEFORE_TRACE: ${{ inputs.before }}
         AFTER_TRACE: ${{ inputs.after }}
         FAIL_ON_CHANGE: ${{ inputs.fail-on-change }}
