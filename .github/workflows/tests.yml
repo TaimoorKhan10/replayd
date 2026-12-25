@@ -115,6 +115,11 @@ jobs:
           python -S -m unittest discover -s tests -p test_stale_reads.py -v
           python -S -m benchmarks.stale_reads.experiment
           python -S -m benchmarks.stale_reads.experiment --retention 2
+      - name: Compare receipt recovery and bounded behavior checks
+        run: |
+          python -S -m unittest discover -s tests -p test_release_audit.py -v
+          python -S -m benchmarks.release_audit.experiment --budget 0
+          python -S -m benchmarks.release_audit.experiment --budget 8
       - name: Rebuild all release traces and compare the published dataset
         run: |
           python -S -m unittest discover -s tests -p test_release_checks.py -v

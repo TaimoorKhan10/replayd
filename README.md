@@ -46,6 +46,8 @@ Open `review.html` and select **Repeats**. The tracker sees one write in the bas
 
 In a [controlled experiment](benchmarks/release_checks), 84 of 120 scripted releases were invalid. Accepting any passing public test let 54 bad releases through. Matching the tested build to a single production receipt cut that to 9, but also blocked 15 valid releases instead of 6. The [case explorer](https://runspan.publicmug1.chatgpt.site/releases.html) shows the requests, results and deployed artifact for each decision.
 
+[What if the checker can retest the deployed code?](benchmarks/release_audit) Reading back the receipt and rerunning the same public tests recovered all 15 missed valid releases but doubled false accepts to 18. Run the follow-up to see which extra inputs expose the bugs, how many checks they cost and which defect still gets through.
+
 ## Check agent traces in GitHub Actions
 
 An agent reports success but skips the tests. The [baseline](examples/baseline.json) calls three tools. The [candidate](examples/candidate.json) drops `run_tests` and changes the verification flag on `report`. The action reports the difference without printing tool names or argument values.
