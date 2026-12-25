@@ -60,6 +60,21 @@ jobs:
           assert [outcomes[k]["passed"] for k in ("stable", "drift", "pinned")] == [True, False, True]
           assert Path("incident/repair.html").is_file()
           PY
+          mkdir old new
+          for i in 1 2 3; do
+            for side in old new; do
+              replayd demo --out "$side-$i"
+              cp "$side-$i/stable.flight.json" "$side/$i.flight.json"
+            done
+          done
+          replayd timing-pairs old new timings
+          test -s timings/baseline/0001.json
+          test -s timings/candidate/0003.json
+          cp new-3/drift.flight.json new/3.flight.json
+          status=0
+          replayd timing-pairs old new rejected || status=$?
+          test "$status" = 2
+          test ! -e rejected
           python -I flight_demo.py
           replayd timing retry.flight.json retry.timing.json
           python -I - <<'PY'
@@ -169,3 +184,30 @@ jobs:
           FIELD: ${{ steps.receipt.outputs.first-field }}
           MODIFIED: ${{ steps.receipt.outputs.modified }}
         run: test "$CHANGED/$POSITION/$FIELD/$MODIFIED" = true/2/result/2
+
+  runspan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          repository: TaimoorKhan10/agentops-control-tower
+          ref: 0cfb67c95de8d5982c0c54d7ab67e46787b3817e
+          path: runspan-reader
+          sparse-checkout: runspan
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.12"
+      - name: Exercise Runspan CLI, browser engine and paired budgets
+        env:
+          RUNSPAN_ROOT: ${{ github.workspace }}/runspan-reader
+        run: |
+          test -f "$RUNSPAN_ROOT/runspan/paired.py"
+          node --version
+          python -S -m unittest discover -s tests -p test_timing.py -v

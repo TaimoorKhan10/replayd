@@ -6,8 +6,10 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from replayd.flight import Flight, Metered, Playback
+from replayd.timing import export_pairs
 
 
 def fixture():
@@ -106,3 +108,144 @@ class TimingExport(unittest.TestCase):
         self.assertEqual(cli["covered_ms"], 5.001)
         self.assertEqual(cli["parallel_ms"], 2)
         self.assertEqual(cli["peak"], 2)
+
+
+class PairedTiming(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+        self.left = self.root / "CANARY_old"
+        self.right = self.root / "CANARY_new"
+        self.out = self.root / "CANARY_export"
+        self.left.mkdir()
+        self.right.mkdir()
+        # Change the last, non-overlapping duration. Median change is zero.
+        for index, delta in enumerate((-2, -1, 0, 0, 1, 1500), 1):
+            tape = fixture()
+            name = f"CANARY_{index}.flight.json"
+            (self.left / name).write_text(json.dumps(tape))
+            tape["calls"][-1]["duration_us"] += delta
+            (self.right / name).write_text(json.dumps(tape))
+        self.last = self.right / "CANARY_6.flight.json"
+
+    def invoke(self, code):
+        p = subprocess.run([sys.executable, "-S", "-m", "replayd", "timing-pairs",
+                            self.left, self.right, self.out], capture_output=True, text=True, timeout=15)
+        self.assertEqual(p.returncode, code, p.stderr)
+        self.assertNotIn("CANARY", p.stdout + p.stderr)
+        if code:
+            self.assertEqual(p.stdout, "")
+        else:
+            self.assertEqual(p.stdout, "Exported 6 timing-only pairs.\n")
+            self.assertEqual(p.stderr, "")
+        return p.stderr
+
+    def test_numbered_pairs_only(self):
+        self.invoke(0)
+        self.assertEqual(sorted(p.name for p in self.out.iterdir()), ["baseline", "candidate"])
+        for side in self.out.iterdir():
+            self.assertEqual(sorted(p.name for p in side.iterdir()), [f"{i:04d}.json" for i in range(1, 7)])
+            for path in side.iterdir():
+                raw = path.read_text()
+                self.assertNotIn("CANARY", raw)
+                data = json.loads(raw)
+                self.assertEqual(set(data), {"format", "projection", "calls"})
+                self.assertEqual(data["projection"], "timing-only")
+                self.assertEqual(len(data["calls"]), 4)
+                for call in data["calls"]:
+                    self.assertEqual(set(call), {"kind", "name", "start_us", "duration_us"})
+                    self.assertEqual(call["name"], "_")
+                if os.name == "posix":
+                    self.assertEqual(path.stat().st_mode & 0o077, 0)
+
+    def test_late_difference_cannot_publish_partial_pairs(self):
+        for field, value in [("result", "CANARY_changed"), ("arguments", {"CANARY": 1}),
+                             ("name", "CANARY_new_name"), ("batch", [[2, 1]])]:
+            tape = fixture()
+            if field == "batch":
+                tape["batches"] = value
+            else:
+                tape["calls"][0][field] = value
+            self.last.write_text(json.dumps(tape))
+            self.assertIn(f"pair 6: call 1 differs in {field}", self.invoke(2))
+            self.assertEqual(set(self.root.iterdir()), {self.left, self.right})
+        self.last.write_text('{"CANARY":')
+        self.assertIn("pair 6", self.invoke(2))
+        self.assertFalse(self.out.exists())
+
+    def test_too_few_pairs_and_projection_as_input(self):
+        self.last.write_text(json.dumps(dict(fixture(), projection="timing-only")))
+        self.assertIn("invalid raw flight", self.invoke(2))
+        for side in (self.left, self.right):
+            for path in sorted(side.glob("*.flight.json"))[2:]:
+                path.unlink()
+            (side / "unrelated.json").write_text("not a flight")
+        self.assertIn("at least three", self.invoke(2))
+        self.assertFalse(self.out.exists())
+
+    def test_failed_second_move_rolls_back_first_directory(self):
+        rename = Path.rename
+
+        def fail_candidate(path, destination):
+            if path.name == "candidate":
+                raise OSError("simulated failure")
+            return rename(path, destination)
+
+        with patch.object(Path, "rename", fail_candidate), self.assertRaises(OSError):
+            export_pairs(self.left, self.right, self.out)
+        self.assertEqual(set(self.root.iterdir()), {self.left, self.right})
+
+    def test_pairing_and_existing_destination(self):
+        self.out.mkdir()
+        marker = self.out / "existing"
+        marker.write_text("keep")
+        self.assertIn("destination exists", self.invoke(2))
+        self.assertEqual(marker.read_text(), "keep")
+        marker.unlink()
+        self.out.rmdir()
+        self.last.unlink()
+        self.assertIn("filenames differ", self.invoke(2))
+        self.last.hardlink_to(self.left / self.last.name)
+        self.assertIn("distinct file", self.invoke(2))
+        self.assertFalse(self.out.exists())
+
+    @unittest.skipIf(os.name == "nt", "symlinks may require privileges")
+    def test_no_symbolic_links(self):
+        self.last.unlink()
+        self.last.symlink_to(self.left / self.last.name)
+        self.assertIn("regular files", self.invoke(2))
+        self.assertFalse(self.out.exists())
+
+    @unittest.skipUnless(os.getenv("RUNSPAN_ROOT"), "set RUNSPAN_ROOT to a trusted checkout")
+    def test_real_paired_budgets_and_invalid_candidate(self):
+        root = Path(os.environ["RUNSPAN_ROOT"]).resolve()
+        self.invoke(0)
+
+        def check(limit, code):
+            p = subprocess.run([sys.executable, "-S", "-m", "runspan.paired",
+                                self.out / "baseline", self.out / "candidate", "--json",
+                                "--max-median-increase-us", "0", "--max-pair-increase-us", str(limit)],
+                               cwd=root, capture_output=True, text=True, timeout=15)
+            self.assertEqual(p.returncode, code, p.stderr)
+            self.assertNotIn("CANARY", p.stdout + p.stderr)
+            if code == 2:
+                self.assertEqual(p.stdout, "")
+                self.assertIn("pair 6", p.stderr)
+            else:
+                return json.loads(p.stdout)
+
+        passing = check(1500, 0)
+        self.assertEqual(passing["pairs"], 6)
+        self.assertEqual(passing["median_increase_us"], 0)
+        self.assertEqual(passing["median_interval_95_us"], [-2, 1500])
+        self.assertEqual(passing["violations"], [])
+        self.assertEqual([t["baseline_us"] for t in passing["trials"]], [5001] * 6)
+        self.assertEqual([t["candidate_us"] for t in passing["trials"]],
+                         [4999, 5000, 5001, 5001, 5002, 6501])
+        self.assertEqual(check(1499, 1)["violations"], ["worst"])
+        bad = self.out / "candidate" / "0006.json"
+        tape = json.loads(bad.read_bytes())
+        tape["calls"][0]["duration_us"] = -1
+        bad.write_text(json.dumps(tape))
+        check(1500, 2)

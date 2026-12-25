@@ -109,15 +109,46 @@ Open **retry.timing.json** in Runspan. Keep the original flight private. Export 
 
 The export retains the order and number of calls, model or tool kind, start relative to the first call, and duration in microseconds. All names become the same placeholder `_`, so tools appear as Other and model calls as Model. Arguments, results, errors, costs, token counts and extra metadata are excluded. The `replayd.flight/1` envelope includes `"projection":"timing-only"`. It works with the profiler but lacks the payloads required for playback. Patterns in the remaining timing and call counts can still identify a workload. Review the file before sharing.
 
+### Compare repeated trials
+
+A deployment can return the wrong build faster. A timing-only file would hide that difference. Run `timing-pairs` on **raw** recordings first. It checks each pair locally before stripping payloads, tool names and original filenames.
+
+From the replayd checkout, try this Bash example with a fresh directory and a [Runspan checkout](https://github.com/TaimoorKhan10/agentops-control-tower/tree/0cfb67c95de8d5982c0c54d7ab67e46787b3817e) alongside replayd. It runs the same synthetic release six times to demonstrate the workflow. These short runs do not establish performance.
+
+```bash
+trials=$(mktemp -d)
+mkdir "$trials/old" "$trials/new"
+for i in 1 2 3; do
+  for side in old new; do
+    python -S -m replayd demo --out "$trials/$side-$i"
+    cp "$trials/$side-$i/stable.flight.json" "$trials/$side/$i.flight.json"
+  done
+done
+python -S -m replayd timing-pairs "$trials/old" "$trials/new" "$trials/timing"
+(cd ../agentops-control-tower && python -S -m runspan.paired \
+  "$trials/timing/baseline" "$trials/timing/candidate")
+```
+
+To reproduce a failure, replace **only the third synthetic candidate** and use a new destination. The command exits 2 at pair 3, call 2 because the deployment result changed. No partial comparison is written.
+
+```bash
+cp "$trials/new-3/drift.flight.json" "$trials/new/3.flight.json"
+python -S -m replayd timing-pairs "$trials/old" "$trials/new" "$trials/rejected"
+```
+
+- Supply 3 to 1,000 matching top-level `*.flight.json` filenames per directory. Use distinct files. Symbolic links and reused files are rejected. Other filenames are ignored.
+- Each pair must agree on call sequence, kinds, names, arguments, outcomes, batch grouping and finish order. Timing and usage may differ. This checks recorded boundaries only. Verify application outcomes separately.
+- Output uses `baseline/` and `candidate/` with matching numbers in sorted filename order. The destination must be new. Review timing patterns before sharing. Keep the raw inputs private.
+
 ### Verify compatibility locally
 
-Use a trusted [Runspan checkout](https://github.com/TaimoorKhan10/agentops-control-tower/tree/f38f1eff99f59e89c5a3a2a37f46b2374845bc3a) with Python 3.10+ and Node 20+. Set the variable to the repository root, one level above the runspan package. From the replayd repository, run
+Use a trusted [Runspan checkout](https://github.com/TaimoorKhan10/agentops-control-tower/tree/0cfb67c95de8d5982c0c54d7ab67e46787b3817e) with Python 3.10+ and Node 20+. Set the variable to the repository root, one level above the runspan package. From the replayd repository, run
 
 ```bash
 RUNSPAN_ROOT=../agentops-control-tower python -S -m unittest discover -s tests -p test_timing.py -v
 ```
 
-The integration test pipes the same synthetic export through the strict Python CLI and the JavaScript engine used by the browser. It compares the full reports, including overlaps and a zero-duration call. Without the variable, only the local privacy and file checks run.
+The integration test pipes the same synthetic export through the strict Python CLI and the JavaScript engine used by the browser. It compares the full reports, including overlaps and a zero-duration call. It also sends six numbered pairs through Runspan, checks the exact budget boundary and rejects a damaged candidate. [CI](../.github/workflows/tests.yml) pins the reader revision. Without the variable, only local checks run.
 
 ## Reading a comparison
 

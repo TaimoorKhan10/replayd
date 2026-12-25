@@ -4,6 +4,7 @@ Command-line interface for replayd.
     replayd run --agent module.path:agent_fn
     replayd diff BEFORE.json AFTER.json [--json] [--fail-on-change]
     replayd timing SOURCE DESTINATION
+    replayd timing-pairs BASELINE CANDIDATE DESTINATION
     replayd demo [--out NEW_DIRECTORY]
     replayd --version
 
@@ -99,6 +100,12 @@ def main(argv: list[str] | None = None) -> None:
     )
     timing.add_argument("source", help="local raw flight file")
     timing.add_argument("destination", help="new timing JSON file (cannot be replayed)")
+    pairs = subparsers.add_parser(
+        "timing-pairs", help="verify matching raw trials and export numbered timings for Runspan",
+    )
+    pairs.add_argument("baseline", help="directory of baseline *.flight.json files")
+    pairs.add_argument("candidate", help="directory of matching candidate files")
+    pairs.add_argument("destination", help="new directory for timing-only pairs")
     demo = subparsers.add_parser("demo", help="record and replay a synthetic release incident offline")
     demo.add_argument("--out", default="replayd-demo", help="new directory (default replayd-demo)")
     args = parser.parse_args(argv)
@@ -117,6 +124,20 @@ def main(argv: list[str] | None = None) -> None:
             print(f"{name}: tested {result['tested']}, deployed {result['deployed']}, probe {verdict}")
         print("Three offline replays verified with zero deployments.")
         print("Open review.html and repair.html in " + ascii(args.out))
+        sys.exit(0)
+
+    if args.command == "timing-pairs":
+        from replayd.timing import PairError, export_pairs
+
+        try:
+            count = export_pairs(args.baseline, args.candidate, args.destination)
+        except PairError as exc:
+            pairs.error(str(exc))
+        except FileExistsError:
+            pairs.error("destination exists, choose a new directory")
+        except (OSError, ValueError, RecursionError, OverflowError):
+            pairs.error("cannot read trials or write timing files")
+        print(f"Exported {count} timing-only pairs.")
         sys.exit(0)
 
     if args.command == "timing":
