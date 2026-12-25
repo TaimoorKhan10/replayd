@@ -4,6 +4,7 @@ Command-line interface for replayd.
     replayd run --agent module.path:agent_fn
     replayd diff BEFORE.json AFTER.json [--json] [--fail-on-change]
     replayd timing SOURCE DESTINATION
+    replayd demo [--out NEW_DIRECTORY]
     replayd --version
 
 The --agent value must be an importable dotted path followed by a colon and
@@ -98,7 +99,25 @@ def main(argv: list[str] | None = None) -> None:
     )
     timing.add_argument("source", help="local raw flight file")
     timing.add_argument("destination", help="new timing JSON file (cannot be replayed)")
+    demo = subparsers.add_parser("demo", help="record and replay a synthetic release incident offline")
+    demo.add_argument("--out", default="replayd-demo", help="new directory (default replayd-demo)")
     args = parser.parse_args(argv)
+
+    if args.command == "demo":
+        from replayd.demo import generate
+
+        try:
+            outcomes = generate(args.out)
+        except FileExistsError:
+            demo.error("destination exists, choose a new directory with --out")
+        except (OSError, ValueError, RuntimeError):
+            demo.error("could not write or verify the demo in a new directory")
+        for name, result in outcomes.items():
+            verdict = "passed" if result["passed"] else "failed"
+            print(f"{name}: tested {result['tested']}, deployed {result['deployed']}, probe {verdict}")
+        print("Three offline replays verified with zero deployments.")
+        print("Open review.html and repair.html in " + ascii(args.out))
+        sys.exit(0)
 
     if args.command == "timing":
         from replayd.timing import export

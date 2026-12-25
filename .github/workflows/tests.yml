@@ -48,6 +48,18 @@ jobs:
           mkdir "$RUNNER_TEMP/flight-review"
           cp examples/flight_demo.py "$RUNNER_TEMP/flight-review/"
           cd "$RUNNER_TEMP/flight-review"
+          replayd demo --out incident
+          replayd diff incident/stable.flight.json incident/drift.flight.json --fail-on-change
+          replayd flight incident/drift.flight.json --baseline incident/stable.flight.json --json > drift.json
+          python -I - <<'PY'
+          import json
+          from pathlib import Path
+          data = json.loads(Path("drift.json").read_bytes())
+          assert data["first_difference"] == {"position": 2, "field": "result"}
+          outcomes = json.loads(Path("incident/outcomes.json").read_bytes())
+          assert [outcomes[k]["passed"] for k in ("stable", "drift", "pinned")] == [True, False, True]
+          assert Path("incident/repair.html").is_file()
+          PY
           python -I flight_demo.py
           replayd timing retry.flight.json retry.timing.json
           python -I - <<'PY'
@@ -58,7 +70,7 @@ jobs:
           assert len(data["calls"]) == 3
           assert all(set(row) == {"kind", "name", "start_us", "duration_us"} for row in data["calls"])
           PY
-          replayd flight retry.flight.json --baseline lookup.flight.json --html review.html --json > report.json
+          replayd flight retry.flight.json --baseline lookup.flight.json --require-model-usage all --html review.html --json > report.json
           python -I - <<'PY'
           import json
           from pathlib import Path

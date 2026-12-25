@@ -238,6 +238,54 @@ class FlightTests(unittest.TestCase):
         self.assertIn("Flight review", page.read_text(encoding="utf-8"))
 
 
+class ReleaseDemoTests(unittest.TestCase):
+    def test_offline_release_drift_and_repair(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder) / "release demo"
+            cmd = [sys.executable, "-S", "-m", "replayd", "demo", "--out", root]
+            result = subprocess.run(cmd, capture_output=True, text=True, timeout=10)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("zero deployments", result.stdout)
+            results = json.loads((root / "outcomes.json").read_bytes())
+            self.assertEqual(results["stable"], results["pinned"])
+            self.assertEqual(results["stable"]["order"], ["urgent", "first", "later"])
+            self.assertEqual(results["drift"], {
+                "tested": "v2", "deployed": "v1", "order": ["urgent", "later", "first"],
+                "passed": False,
+            })
+            stable, drift, pinned = [load(root / f"{name}.flight.json")
+                                     for name in ("stable", "drift", "pinned")]
+            self.assertEqual(report(drift, stable)["differences"], [
+                {"position": 2, "fields": ["result"]}, {"position": 3, "fields": ["result"]}])
+            self.assertEqual(report(pinned, drift)["differences"][0],
+                             {"position": 2, "fields": ["arguments", "result"]})
+            self.assertEqual(pinned["calls"][1]["arguments"]["ref"], "v2")
+            for page in ("review", "repair"):
+                body = (root / f"{page}.html").read_text(encoding="utf-8")
+                self.assertNotIn("__FLIGHT_DATA__", body)
+                self.assertIn(f'"release_demo": "{page}"', body)
+            timing = json.loads((root / "drift.timing.json").read_bytes())
+            self.assertEqual(timing["projection"], "timing-only")
+            self.assertTrue(all(row["name"] == "_" for row in timing["calls"]))
+            saved = {file.name: file.read_bytes() for file in root.iterdir()}
+            self.assertEqual(subprocess.run(cmd, capture_output=True, timeout=10).returncode, 2)
+            self.assertEqual(saved, {file.name: file.read_bytes() for file in root.iterdir()})
+
+    def test_all_changed_fields_without_values(self):
+        a, b = Flight(), Flight()
+        a.call("CANARY", {"CANARY": True}, lambda: "CANARY")
+        a.call("extra", {}, lambda: None)
+        b.call("other", {"CANARY": 1}, lambda: 42, kind="model")
+        summary = report(b.snapshot(), a.snapshot())
+        self.assertNotIn("CANARY", json.dumps(summary))
+        self.assertEqual(summary["first_difference"], {"position": 1, "field": "kind"})
+        self.assertEqual(summary["differences"], [
+            {"position": 1, "fields": ["kind", "name", "arguments", "result"]},
+            {"position": 2, "fields": ["call count"]},
+        ])
+        self.assertEqual(report(a.snapshot(), a.snapshot())["differences"], [])
+
+
 class ModelUsageTests(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()

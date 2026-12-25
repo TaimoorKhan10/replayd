@@ -49,6 +49,14 @@ el("title").textContent=data.demo?"One timeout, two writes":b?(d?"First change a
 el("summary").textContent=data.demo?
  "Synthetic incident · Both agents report success. After a timeout, the baseline checks for the original post. The candidate posts again. Select a row to inspect the decision.":
  b?(d?"The first differing field is "+d.field+". Compare both runs on a shared time scale.":"Timing and usage may still differ."):"Inspect individual calls and failed attempts.";
+const changes=new Map((data.differences||[]).map(item=>[item.position,item.fields]));
+if(data.release_demo){
+ const fixed=data.release_demo==="repair";
+ el("title").textContent=fixed?"Deploy the tested build":"Tests passed. The queue broke.";
+ el("summary").textContent=fixed?
+  "Synthetic repair · Both runs test v2 before the latest tag moves. The candidate deploys v2 by ID. Select Changes to inspect the fix.":
+  "Synthetic incident · The same three requests produced different results. The latest tag moved after testing. Select Changes to inspect the deployment and queue probe.";
+}
 for(const key of data.violations||[]){
  const check=data.limits?.[key];
  const message=check?key+" · "+check.observed+" > "+check.limit:
@@ -78,6 +86,17 @@ function inspect(row,run,event,i){
  add(box,"p",event.label+" · "+(event.error||"Returned")+" · "+time(event.duration_us));
  const amount=k=>event.missing_usage?.includes(k)?"unreported":event[k];
  add(box,"small",amount("input_tokens")+" tokens in / "+amount("output_tokens")+" out · "+amount("cost_microusd")+" microUSD");
+ const fields=changes.get(i+1);
+ if(fields)add(box,"p","Different at this position · "+fields.join(", "));
+ if(data.release_demo){
+  const broken=(data.release_demo==="review")===(run==="Candidate");
+  const notes=["The test ran on v2 and passed.",
+   broken?"The latest tag resolved to v1 after testing.":data.release_demo==="repair"?
+    "The pinned request deployed v2 despite the tag change.":"The latest tag still pointed to v2.",
+   broken?"v1 reversed the two equal-priority jobs. The probe returned urgent, later, first.":
+    "v2 preserved arrival order. The probe returned urgent, first, later."];
+  add(box,"p",notes[i]);
+ }
  if(data.demo)add(box,"p",event.error?"The write succeeded, but the acknowledgement was lost.":i===2?
  (run==="Candidate"?"A second post duplicates the first.":"The lookup confirms the original write."): "The draft is identical in both runs.");
 }
@@ -89,6 +108,7 @@ function render(){
   const hd=add(chart,"div","","hd flex");add(hd,"b",!b?"Recorded run":name);add(hd,"small",run.calls+" calls · "+time(run.span_us));
   let shown=0;
   run.events.forEach((e,i)=>{
+   if(active==="Changes"&&!changes.has(i+1))return;
    if(active==="Usage gaps"&&!hasGap(e))return;
    if(active==="Failures"&&!e.error||active==="Repeats"&&e.attempt<2||active==="Models"&&e.kind!=="model")return;
    shown++;
@@ -100,13 +120,14 @@ function render(){
    add(row,"span",time(e.duration_us));row.title="Starts at "+time(start);
    row.onclick=()=>inspect(row,name,e,i);
    if(!first)first=row;
-   if(run===c&&d?.position===i+1)selected=row;
+   if(d?.position===i+1)selected=row;
   });
   if(!shown)add(chart,"div","No matching calls","hd quiet");
  }
  if(first)(selected||first).click();else el("details").textContent="Choose another filter to inspect a call.";
 }
 const filters=["All","Failures","Repeats","Models"];
+if(changes.size)filters.push("Changes");
 if(gaps)filters.push("Usage gaps");
 for(const label of filters){
  add(el("filters"),"button",label).onclick=()=>{active=label;render()};

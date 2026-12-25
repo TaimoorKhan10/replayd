@@ -17,6 +17,26 @@ python -S -m replayd flight retry.flight.json --max-repeats 0 --json
 
 That command exits 1. A candidate passes if each supplied inclusive ceiling holds. Options include `--max-failures`, `--max-repeats`, `--max-cost-microusd` and `--max-span-us`. Exit 2 indicates invalid input, an invalid budget or an output error. Comparison by itself is informational. [Baseline checks](#reading-a-comparison) can also enforce limits on increases. Use new paths on each run. The demo and HTML exporter refuse to overwrite files.
 
+## Inspect a moving build tag
+
+From this checkout, run the commands below. After installing the checkout with `python -m pip install .`, you can also use `replayd demo` outside the source directory. Choose a new folder. The demo refuses to overwrite an existing directory.
+
+```bash
+python -S -m replayd demo --out incident
+python -S -m replayd diff incident/stable.flight.json incident/drift.flight.json --fail-on-change
+python -S -m replayd flight incident/drift.flight.json --baseline incident/stable.flight.json --fail-on-change
+```
+
+The demo exits 0 when the synthetic failure and repair reproduce. The request comparison exits 0 because both releases use the same tag. The last command exits 1 because deployment returns a different build and the queue probe returns a different order. Both tools returned normally, so an exception budget alone would miss the problem.
+
+| Recording | Test | Deployment | Equal-priority jobs |
+| --- | --- | --- | --- |
+| `stable.flight.json` | v2 | latest resolves to v2 | Arrival order |
+| `drift.flight.json` | v2 | latest moves to v1 | Reversed |
+| `pinned.flight.json` | v2 | v2 by tested ID | Arrival order |
+
+Open `incident/review.html` to compare stable and drift. Then open `incident/repair.html` to compare drift and pinned. Select **Changes** to inspect each affected position. The raw outcomes are in `outcomes.json`. The synthetic fixture uses local, measured durations that vary between runs. Open `drift.timing.json` in [Runspan](https://runspan.publicmug1.chatgpt.site/) for a timeline without payloads. This tool-only example exercises release logic and has no model usage.
+
 ## Capture only the boundary
 
 Pass a zero-argument callback for each external operation. Defer every side effect until the callback runs. The controller runs in both modes.
@@ -79,7 +99,7 @@ The integration test pipes the same synthetic export through the strict Python C
 
 ## Reading a comparison
 
-The first change is positional and considers kind, name, JSON arguments, error class and result in that order. Elapsed time spans the first invocation through the final completion, including intervening gaps. Repeats count each additional identical request, including intentional polls and reads.
+The first change is positional and considers kind, name, JSON arguments, error class and result in that order. JSON `differences` lists every changed field at each position without its value. Insertions can shift all later positions. Use the HTML **Changes** filter to inspect them. Elapsed time spans the first invocation through the final completion, including intervening gaps. Repeats count each additional identical request, including intentional polls and reads.
 
 Choose the evidence your check needs. The three commands below each exit 1 on the demo files.
 

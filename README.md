@@ -9,6 +9,18 @@
 
 [Inspect a duplicate write](https://runspan.publicmug1.chatgpt.site/flight.html) · [Explore 120 scripted releases](https://runspan.publicmug1.chatgpt.site/releases.html) · [Reproduce the benchmark](benchmarks/release_checks)
 
+## Try a release failure offline
+
+A test passes on v2. Before deployment the `latest` tag moves to v1, which reverses equal-priority jobs. Can your check catch the failure when **every tool request stays the same**?
+
+From this checkout with Python 3.10+ and no dependencies, run
+
+```bash
+python -S -m replayd demo
+```
+
+Open `replayd-demo/review.html` and select **Changes**. The deployment receipt changes at call 2 and the queue order changes at call 3. Open `repair.html` in the same folder to inspect the repair. It pins the tested build. The [demo](replayd/demo.py) runs three synthetic deployments in memory and verifies offline playback without a registry. [Reproduce the CI checks](docs/flight.md#inspect-a-moving-build-tag).
+
 ## Replay the decision without repeating the write
 
 A request times out after the server saves a post. Both agents say it worked. One checks the tracker first. The other posts twice. [Flight recorder](docs/flight.md) captures model and tool boundaries, returns recorded outcomes during playback and pinpoints the first decision that changed.

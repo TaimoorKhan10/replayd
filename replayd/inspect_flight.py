@@ -50,17 +50,20 @@ def report(candidate, baseline=None, *, names=False):
         result["baseline"] = ref
         result["delta"] = {k: current[k] - ref[k] for k in ref
                            if k not in ("events", "model_usage")}
-        result["first_difference"] = None
+        differences = []
         for i in range(max(ref["calls"], current["calls"])):
-            why = "call count"
+            fields = ["call count"]
             if i < min(ref["calls"], current["calls"]):
                 a, b = baseline["calls"][i], candidate["calls"][i]
-                why = next((key for key in ("kind", "name", "arguments", "error", "result")
-                            if _canonical(a[key]) != _canonical(b[key])), None)
-                if not why:
-                    continue
-            result["first_difference"] = {"position": i + 1, "field": why}
-            break
+                fields = [key for key in ("kind", "name", "arguments", "error", "result")
+                          if _canonical(a[key]) != _canonical(b[key])]
+            if fields:
+                differences.append({"position": i + 1, "fields": fields})
+        result["differences"] = differences
+        result["first_difference"] = None
+        if differences:
+            first = differences[0]
+            result["first_difference"] = {"position": first["position"], "field": first["fields"][0]}
     return result
 
 
