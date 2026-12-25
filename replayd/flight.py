@@ -75,6 +75,8 @@ def _request(kind, name, arguments):
 def _validate(data):
     if not isinstance(data, dict) or data.get("format") != FORMAT:
         raise ValueError("unsupported flight format")
+    if "projection" in data:
+        raise ValueError("a timing-only or projected flight cannot replace a raw recording")
     calls = data.get("calls")
     if not isinstance(calls, list) or not 1 <= len(calls) <= MAX_CALLS:
         raise ValueError("expected 1 to 1000 calls")

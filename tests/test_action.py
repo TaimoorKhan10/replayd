@@ -45,6 +45,35 @@ class ActionTests(unittest.TestCase):
             self.assertIn("| 3 | 2 | 0 | 1 | 1 |", summary)
             self.assertNotIn("run_tests", summary)
 
+    def test_flights_compare_only_tool_requests(self):
+        def event(kind, name):
+            return dict(kind=kind, name=name, arguments={"private_key": "private_value"},
+                        result="private_result", error=None, start_us=0, duration_us=1,
+                        input_tokens=0, output_tokens=0, cost_microusd=0)
+
+        def save(name, calls, **extra):
+            data = dict(format="replayd.flight/1", calls=calls, **extra)
+            (self.work / name).write_text(json.dumps(data))
+
+        tool = event("tool", "private_tool")
+        model = event("model", "private_model")
+        save("a", [model, tool])
+        save("b", [dict(tool, result=None, error="TimeoutError")])
+        self.assertEqual(self.check_action(0, "a", "b")[0]["changed"], "false")
+        save("b", [tool, model, dict(tool, arguments={"private_key": "another"})])
+        for strict, code in [("false", 0), ("true", 1)]:
+            values, output = self.check_action(code, "a", "b", strict)
+            self.assertEqual(values, dict(changed="true", added="1", removed="0", modified="0"))
+            self.assertNotIn("private", output)
+            self.assertIn("| 1 | 2 | 1 | 0 | 0 |", output)
+        save("b", [model])
+        self.assertEqual(self.check_action(1, "a", "b")[0]["removed"], "1")
+        self.check_action(2, "b", "b", "false")
+        save("b", [tool], projection="timing-only")
+        self.check_action(2, "a", "b", "false")
+        save("b", [dict(model, duration_us=-1), tool])
+        self.check_action(2, "a", "b", "false")
+
     def test_identical_and_empty(self):
         self.assertEqual(self.check_action(0, after="baseline.json")[0]["changed"], "false")
         (self.work / "empty.json").write_text('{"tool_calls":[]}')

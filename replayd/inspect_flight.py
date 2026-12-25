@@ -58,6 +58,14 @@ def html(summary):
     return template.replace("__FLIGHT_DATA__", payload)
 
 
+BUDGET_FIELDS = ("failures", "repeats", "cost_microusd", "span_us", "calls",
+                 "input_tokens", "output_tokens")
+
+
+class BudgetError(ValueError):
+    """Fixed CLI diagnostics that reveal no recording contents."""
+
+
 def add_command(commands):
     parser = commands.add_parser("flight", help="inspect recorded calls and check budgets")
     parser.add_argument("path")
@@ -65,8 +73,14 @@ def add_command(commands):
     parser.add_argument("--html", metavar="NEW_FILE")
     parser.add_argument("--names", action="store_true", help="include tool and model labels")
     parser.add_argument("--json", action="store_true")
-    for field in ("failures", "repeats", "cost-microusd", "span-us"):
-        parser.add_argument("--max-" + field, type=int)
+    parser.add_argument("--fail-on-change", action="store_true",
+                        help="fail on changed requests or outcomes (requires --baseline)")
+    for key in BUDGET_FIELDS:
+        field = key.replace("_", "-")
+        parser.add_argument("--max-" + field, type=int, metavar="N",
+                            help="candidate ceiling for " + field)
+        parser.add_argument("--max-extra-" + field, type=int, metavar="N",
+                            help="allowed increase in " + field + " over --baseline")
     return parser
 
 
@@ -75,14 +89,28 @@ def run(args):
                      names=args.names)
     run = summary["candidate"]
     violations = []
-    for key in ("failures", "repeats", "cost_microusd", "span_us"):
-        budget = getattr(args, "max_" + key)
-        if budget is not None:
+    limits = {}
+    if args.fail_on_change:
+        if "baseline" not in summary:
+            raise BudgetError("--fail-on-change requires --baseline")
+        if summary["first_difference"]:
+            violations.append("behavior_change")
+    for prefix, section in (("", "candidate"), ("extra_", "delta")):
+        for key in BUDGET_FIELDS:
+            label = prefix + key
+            budget = getattr(args, "max_" + label)
+            if budget is None:
+                continue
+            if section not in summary:
+                raise BudgetError("--max-extra-* requires --baseline")
             if budget < 0:
-                raise ValueError("budgets must be nonnegative")
-            if run[key] > budget:
-                violations.append(key)
+                raise BudgetError("budgets must be nonnegative")
+            observed = summary[section][key]
+            limits[label] = {"observed": observed, "limit": budget}
+            if observed > budget:
+                violations.append(label)
     summary["violations"] = violations
+    summary["limits"] = limits
     if args.html:
         write_new(args.html, html(summary))
     if args.json:
@@ -94,6 +122,9 @@ def run(args):
             diff = summary["first_difference"]
             print("First difference: " + ("#{position} {field}".format(**diff)
                                           if diff else "none"))
-        if violations:
-            print("Over budget: " + ", ".join(violations))
+        for key in violations:
+            if key in limits:
+                print(f"Over budget: {key} {limits[key]['observed']} > {limits[key]['limit']}")
+            else:
+                print("Recorded behavior changed.")
     return int(bool(violations))

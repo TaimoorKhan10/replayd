@@ -145,7 +145,15 @@ Each input is a JSON object. A minimal example looks like this.
 {"tool_calls": [{"name": "issue_refund", "arguments": {"amount": 120}}]}
 ```
 
-Use a replayd run, a Control Tower trace with `input` arguments, an OpenAI Chat Completions assistant message with function `tool_calls`, or an Anthropic assistant message with `tool_use` blocks. Provider messages show what the model requested. Only a trace recorded at execution can confirm what ran.
+Use either raw flight from the [demo](#replay-the-decision-without-repeating-the-write) directly in the CLI or as an Action input.
+
+```bash
+python -S -m replayd diff lookup.flight.json retry.flight.json
+```
+
+The second tool call changes from `lookup` to `post`. Model calls are skipped, so this is call 3 in the full recording. Failed attempts count. Timing-only exports lack arguments and are rejected. Use [flight comparison](docs/flight.md#reading-a-comparison) to catch changes to results or enforce a limit on additional calls, failures, tokens or cost.
+
+You can also pass a replayd run, a Control Tower trace with `input` arguments, an OpenAI Chat Completions assistant message with function `tool_calls`, or an Anthropic assistant message with `tool_use` blocks. Provider messages show what the model requested. Only a trace recorded at execution can confirm what ran.
 
 Diff compares ordered tool names and arguments. It ignores results, IDs and reply text. Identical calls anchor the comparison. Reordering can appear as a removal and addition. Positions start at 1, and field paths use JSON Pointer syntax. Check tool names and field names for sensitive information before sharing reports.
 

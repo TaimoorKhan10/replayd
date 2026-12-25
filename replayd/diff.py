@@ -57,10 +57,22 @@ def _call(raw: dict) -> Call:
 
 
 def parse_trace(text: str) -> list[Call]:
-    """Read a replayd or Control Tower trace, or a single provider message."""
+    """Extract ordered tool requests from a flight, trace or provider message."""
     data = _decode(text)
     if not isinstance(data, dict):
         raise ValueError("expected a JSON object")
+    fmt = data.get("format")
+    if isinstance(fmt, str) and fmt.startswith("replayd.flight/"):
+        # flight uses the same JSON helpers above for playback.
+        from .flight import MAX_BYTES, _validate
+
+        if "tool_calls" in data or ("role" in data and "content" in data):
+            raise ValueError("ambiguous flight and message formats")
+        if len(text.encode("utf-8")) > MAX_BYTES:
+            raise ValueError("flight exceeds 8 MiB")
+        # Validate even the model rows we skip. Never silently drop a broken event.
+        rows = _validate(data)["calls"]
+        return [Call(row["name"], row["arguments"]) for row in rows if row["kind"] == "tool"]
     if "tool_calls" in data:
         raw = data["tool_calls"]
         if not isinstance(raw, list):

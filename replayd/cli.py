@@ -114,6 +114,8 @@ def main(argv: list[str] | None = None) -> None:
     if args.command == "flight":
         try:
             sys.exit(inspect_flight.run(args))
+        except inspect_flight.BudgetError as exc:
+            flight_parser.error(str(exc))
         except (OSError, ValueError, RecursionError, OverflowError):
             flight_parser.error("invalid flight or budget, unreadable input, or output already exists")
 

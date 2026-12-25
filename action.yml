@@ -6,10 +6,10 @@ branding:
   icon: git-pull-request
 inputs:
   before:
-    description: Baseline trace JSON path relative to the workspace
+    description: Baseline trace or raw flight JSON path relative to the workspace
     required: true
   after:
-    description: Candidate trace JSON path relative to the workspace
+    description: Candidate trace or raw flight JSON path relative to the workspace
     required: true
   fail-on-change:
     description: Fail the step on any tool call change

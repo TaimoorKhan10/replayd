@@ -46,7 +46,7 @@ def main():
             return 2
         changes = compare(before, after)["changes"]
     except (KeyError, ValueError, OSError, RuntimeError, OverflowError):
-        print("::error::Cannot compare traces. Check workspace paths, JSON format and size limits.")
+        print("::error::Cannot compare traces. Check paths, format and size limits. Flights require raw recordings.")
         return 2
 
     counts = Counter(item["kind"] for item in changes)

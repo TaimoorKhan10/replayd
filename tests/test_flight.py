@@ -122,6 +122,89 @@ class FlightTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 Playback(tape)
 
+    def test_diff_cli_flights_and_legacy_traces(self):
+        from replayd.timing import export
+
+        other = self.file.with_name("other.json")
+        record()[0].save(self.file, include_payloads=True)
+        record(True)[0].save(other, include_payloads=True)
+
+        def diff(code):
+            cmd = [sys.executable, "-S", "-m", "replayd", "diff", str(self.file),
+                   str(other), "--json", "--fail-on-change"]
+            res = subprocess.run(cmd, capture_output=True, text=True, timeout=10)
+            self.assertEqual(res.returncode, code, res.stderr)
+            self.assertNotIn("Build verified", res.stdout + res.stderr)
+            if code == 2:
+                self.assertEqual(res.stdout, "")
+                return res.stderr
+            return json.loads(res.stdout)["changes"]
+
+        self.assertEqual(diff(1), [
+            dict(kind="removed", tool="lookup", before=2),
+            dict(kind="added", tool="post", after=2),
+        ])
+        calls = [dict(name=name, input={"body": "Build verified"}) for name in ("post", "lookup")]
+        other.write_text(json.dumps({"tool_calls": calls}))
+        self.assertEqual(diff(0), [])
+        calls[0]["input"]["body"] = "different"
+        other.write_text(json.dumps({"tool_calls": calls}))
+        self.assertEqual(diff(1), [
+            dict(kind="changed", tool="post", before=1, after=1, paths=["/body"])
+        ])
+        other.unlink()
+        export(self.file, other)
+        self.assertIn("timing-only", diff(2))
+        for extra in ({"tool_calls": calls}, {"format": "replayd.flight/2"}):
+            other.write_text(json.dumps(dict(load(self.file), **extra)))
+            diff(2)
+
+    def test_relative_limits_and_outcome_gate(self):
+        base = self.file.with_name("base.json")
+        original = record()[0].snapshot()
+        rows = original["calls"]
+        for i, row in enumerate(rows):
+            row.update(start_us=i * 100, duration_us=10)
+        base.write_text(json.dumps(original))
+        rows[0].update(input_tokens=290, cost_microusd=92)
+        rows[-1]["duration_us"] += 1000
+
+        def check(code, *args, baseline=True):
+            self.file.write_text(json.dumps(original))
+            cmd = [sys.executable, "-S", "-m", "replayd", "flight", str(self.file), "--json"]
+            if baseline:
+                cmd.extend(["--baseline", str(base)])
+            res = subprocess.run([*cmd, *args], capture_output=True, text=True, timeout=10)
+            self.assertEqual(res.returncode, code, res.stderr)
+            self.assertNotIn("Build verified", res.stdout + res.stderr)
+            if code == 2:
+                self.assertFalse(res.stdout)
+                return res.stderr
+            return json.loads(res.stdout)
+
+        gate = "--fail-on-change"
+        check(0, gate, "--max-extra-input-tokens", "10", "--max-extra-cost-microusd", "2")
+        result = check(1, "--max-cost-microusd", "91", "--max-extra-cost-microusd", "1",
+                       "--max-extra-span-us", "0", "--max-extra-input-tokens", "9")
+        self.assertEqual(set(result["violations"]), {
+            "cost_microusd", "extra_cost_microusd", "extra_span_us", "extra_input_tokens"})
+        self.assertEqual(result["limits"]["extra_cost_microusd"], {"observed": 2, "limit": 1})
+        rows[0]["input_tokens"] = 0
+        self.assertEqual(check(0, "--max-extra-input-tokens", "0")["delta"]["input_tokens"], -280)
+        rows[-1]["result"] = 1  # true and 1 must remain distinct
+        check(0)
+        result = check(1, gate)
+        self.assertEqual(result["first_difference"], {"field": "result", "position": 3})
+        self.assertEqual(result["violations"], ["behavior_change"])
+        rows[-1].update(result=None, error="TimeoutError")
+        result = check(1, gate, "--max-extra-failures", "0")
+        self.assertEqual(result["violations"], ["behavior_change", "extra_failures"])
+        rows.pop()
+        self.assertEqual(check(1, gate)["first_difference"]["field"], "call count")
+        check(2, "--max-extra-repeats", "-1")
+        for args in [(gate,), ("--max-extra-calls", "0")]:
+            self.assertIn("--baseline", check(2, *args, baseline=False))
+
     def test_position_and_budgets(self):
         a, b = [record(retry)[0].snapshot() for retry in (False, True)]
         s = report(b, a)

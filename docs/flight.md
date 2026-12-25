@@ -15,7 +15,7 @@ Open `review.html` locally or [try the synthetic walkthrough](https://runspan.pu
 python -S -m replayd flight retry.flight.json --max-repeats 0 --json
 ```
 
-That command exits 1. A candidate passes if each supplied inclusive ceiling holds. Options include `--max-failures`, `--max-repeats`, `--max-cost-microusd` and `--max-span-us`. Exit 2 indicates invalid input, an invalid budget or an output error. Comparison by itself is informational. Use new paths on each run. The demo and HTML exporter refuse to overwrite files.
+That command exits 1. A candidate passes if each supplied inclusive ceiling holds. Options include `--max-failures`, `--max-repeats`, `--max-cost-microusd` and `--max-span-us`. Exit 2 indicates invalid input, an invalid budget or an output error. Comparison by itself is informational. [Baseline checks](#reading-a-comparison) can also enforce limits on increases. Use new paths on each run. The demo and HTML exporter refuse to overwrite files.
 
 ## Capture only the boundary
 
@@ -51,7 +51,7 @@ assert outbox == ["ready"]
 
 `live.save("session.flight.json", include_payloads=True)` stores **raw input and output** for playback. Use sanitized data, restrict file access and keep recordings outside source control. This checkout ignores `*.flight.json` and `*.flight.html`. Add those rules in your own repository. Other filenames and previously tracked files are not protected. A handler can already have changed external state if its return value fails validation. Never retry a write solely because recording failed. Use `Playback.open("session.flight.json")` to read it. File limits are 8 MiB and 1,000 calls. New files request mode 0600 on POSIX.
 
-CLI JSON and HTML omit argument values, argument keys, returned payloads and exception messages. By default, consistent aliases replace names across the pair. Use `--names` only with safe labels. Timing, usage, event order, outcomes and repetition can still be sensitive. HTML contains no external dependencies. Inspect it before sharing.
+The `flight` command’s JSON and HTML omit argument values, argument keys, returned payloads and exception messages. By default, consistent aliases replace names across the pair. Use `--names` only with safe labels. Timing, usage, event order, outcomes and repetition can still be sensitive. HTML contains no external dependencies. Inspect it before sharing.
 
 [Measure recording overhead and check the limits](../benchmarks/flight_cost) with scalar, nested and text workloads. The included benchmark separates capture, snapshot creation, reader construction and playback.
 
@@ -79,7 +79,21 @@ The integration test pipes the same synthetic export through the strict Python C
 
 ## Reading a comparison
 
-The first change is positional and considers kind, name, JSON arguments, error class and result in that order. Elapsed time spans the first invocation through the final completion, including intervening gaps. Repeats count each additional identical request, including intentional polls and reads. For insertions and deletions in a tool-only trace, use [replayd diff](../README.md#compare-your-own-traces) with its supported input formats.
+The first change is positional and considers kind, name, JSON arguments, error class and result in that order. Elapsed time spans the first invocation through the final completion, including intervening gaps. Repeats count each additional identical request, including intentional polls and reads.
+
+Choose the evidence your check needs. The three commands below each exit 1 on the demo files.
+
+```bash
+python -S -m replayd diff lookup.flight.json retry.flight.json --fail-on-change
+python -S -m replayd flight retry.flight.json --baseline lookup.flight.json --fail-on-change
+python -S -m replayd flight retry.flight.json --baseline lookup.flight.json --max-extra-repeats 0 --json
+```
+
+- **Tool requests** — [diff and the Action](../README.md#compare-your-own-traces) align tool calls in invocation order, including failed attempts. They skip model calls. Tool 2 switches from `lookup` to another `post`. Local diff output includes tool names and changed argument paths. The Action reports counts only and enforces its own 2 MiB limit.
+- **Requests and outcomes** — `flight --fail-on-change` checks the full sequence, including model calls and recorded results. Event 3 changes name here. Even with identical requests, a changed reply or exception class fails this check. Use deterministic fixtures because any change counts. Timing and usage are checked separately.
+- **Allowed increases** — The demo has one extra repeated request. The third command reports `extra_repeats` with observed 1 and limit 0. Use `--max-extra-<metric> N` for candidate minus baseline, or `--max-<metric> N` for an absolute ceiling. Both can apply together. Metrics are `calls`, `failures`, `repeats`, `input-tokens`, `output-tokens`, `cost-microusd` and `span-us`. Equal values pass. Decreases pass the increase check. Choose a timing allowance that accounts for measurement noise.
+
+Use raw recordings for both sides. Timing-only exports cannot establish request identity. With `flight`, missing a required baseline or supplying a negative ceiling exits 2. JSON includes every configured numeric check under `limits` and all failed checks under `violations`. Only compare usage from similarly instrumented runs because unreported usage counts as zero.
 
 The [demo](../examples/flight_demo.py) uses measured local timings. To generate a reproducible walkthrough with illustrative timing, run `python -S -m examples.flight_report`. To exercise the isolated test suite, run `python -S -m unittest discover -s tests -p test_flight.py -v`.
 
