@@ -1,6 +1,7 @@
 """
 Command-line interface for replayd.
 
+    replayd validate [--storage DIR]
     replayd run --agent module.path:agent_fn
     replayd diff BEFORE.json AFTER.json [--json] [--fail-on-change]
     replayd timing SOURCE DESTINATION
@@ -14,7 +15,7 @@ installed, or the working directory contains it).
 
 Exit codes:
     0  passed, empty suite by default, or informational diff
-    1  test failed or requested CI gate triggered
+    1  test failed, empty validation suite, or requested CI gate triggered
     2  invalid arguments, input, or missing fixture
 """
 
@@ -70,12 +71,16 @@ def main(argv: list[str] | None = None) -> None:
         metavar="module.path:fn",
         help="importable path to the agent callable",
     )
-    run_parser.add_argument(
-        "--storage",
-        default=".replayd",
-        metavar="DIR",
-        help="storage directory (default: .replayd)",
+    validate_parser = subparsers.add_parser(
+        "validate", help="check saved cases and source runs offline without an agent",
     )
+    for command in (run_parser, validate_parser):
+        command.add_argument(
+            "--storage",
+            default=".replayd",
+            metavar="DIR",
+            help="storage directory (default: .replayd)",
+        )
 
     run_parser.add_argument(
         "--fail-on-empty", action="store_true",
@@ -167,19 +172,33 @@ def main(argv: list[str] | None = None) -> None:
         except (OSError, ValueError, RecursionError) as exc:
             diff_parser.error(str(exc))
 
-    if args.command == "run":
-        from replayd.core import Replayd
-        from replayd.storage import MissingRunError
+    if args.command in ("validate", "run"):
+        from replayd.suite import SuiteError, load_suite
+
+        try:
+            cases, runs = load_suite(args.storage)
+        except SuiteError as exc:
+            command_parser = validate_parser if args.command == "validate" else run_parser
+            command_parser.error(str(exc))
+
+        if args.command == "validate":
+            print(f"Validated {len(cases)} cases from {len(runs)} distinct source runs.")
+            sys.exit(0 if cases else 1)
+
+        from copy import deepcopy
+        from dataclasses import replace
+
+        from replayd.replay import replay_loaded
 
         agent = _import_agent(args.agent)
-        rp = Replayd(storage_dir=args.storage)
-        try:
-            results = rp.replay_all(agent=agent)
-        except MissingRunError:
-            run_parser.error(
-                "missing source run. Restore matching runs/ and tests/ files in the suite."
-            )
-
+        if not callable(agent):
+            run_parser.error("agent must be callable")
+        # Reuse the checked snapshot. An agent may mutate its input, so give
+        # every case its own copy even when they share a source run.
+        results = []
+        for case in cases:
+            run = runs[case.run_id]
+            results.append(replay_loaded(case, agent, replace(run, input=deepcopy(run.input))))
         if not results:
             print(f"no tests found in {args.storage}")
             sys.exit(1 if args.fail_on_empty else 0)

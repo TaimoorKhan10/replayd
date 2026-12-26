@@ -63,6 +63,16 @@ def replay_one(
         if _run_cache is not None:
             _run_cache[test.run_id] = original_run
 
+    return replay_loaded(test, agent, original_run, grader_model)
+
+
+def replay_loaded(
+    test: TestCase,
+    agent: AgentCallable,
+    original_run: CapturedRun,
+    grader_model: str = "claude-haiku-4-5-20251001",
+) -> ReplayResult:
+    """Execute a case against an already loaded source run."""
     try:
         fresh_run = _run_agent(agent, original_run)
     except Exception as exc:

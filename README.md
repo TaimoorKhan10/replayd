@@ -196,7 +196,7 @@ Diff compares ordered tool names and arguments. It ignores results, IDs and repl
 
 By default a valid diff exits 0. Use `--fail-on-change` for exit 1 on any difference, including an intended improvement. Invalid input exits 2.
 
-> **Version note** — The diff command and `--fail-on-empty` are available in this checkout. The 0.1.3 PyPI release supports the original capture and replay API.
+> **Version note** — The diff command, `validate` and `--fail-on-empty` are available in this checkout. The 0.1.3 PyPI release supports the original capture and replay API.
 
 ## Test a policy by replaying a run
 
@@ -241,11 +241,21 @@ The snippet saves the case in `.replayd/` under the current working directory. T
 
 ## Use the CLI in CI
 
-From that same directory, replay all saved cases against an importable Python callable. This Bash example checks that the suite has at least one case.
+From the directory containing your saved suite, check the fixtures before installing an agent’s dependencies or configuring model credentials.
+
+```bash
+replayd validate --storage .replayd
+```
+
+This read-only command checks saved cases in filename order and loads each referenced source run once. It exits **0** for a nonempty valid suite, **1** for no cases and **2** for invalid input. Errors identify the one-based case position without printing stored values. Unreferenced runs are ignored. Validation does not execute the agent or a semantic grader.
+
+Then replay the suite against an importable callable.
 
 ```bash
 PYTHONPATH=. replayd run --agent basic_example:fixed_agent --fail-on-empty
 ```
+
+`replayd run` checks the same fixtures **before importing the agent** and replays the checked inputs. A missing second run stops the job before the first call. Invalid rules also stop replay with exit **2**. For example, `forbidden_actions` must be an array such as `["post_comment"]`, not a single string.
 
 Switch to `basic_example:buggy_agent` to see the check fail. A failed case exits **1**. Empty suites exit **0** by default and **1** with `--fail-on-empty`. Make the job a required check to block merges on failure.
 

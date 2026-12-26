@@ -213,3 +213,105 @@ def test_diff_malformed_input_never_passes(invalid, tmp_path):
     with pytest.raises(SystemExit) as exc:
         main(["diff", str(path), str(path)])
     assert exc.value.code == 2
+
+
+def test_validate_empty_does_not_create_storage(tmp_path, capsys):
+    missing = tmp_path / "missing"
+    with pytest.raises(SystemExit) as exc:
+        main(["validate", "--storage", str(missing)])
+    assert exc.value.code == 1
+    assert "0 cases" in capsys.readouterr().out
+    assert not missing.exists()
+
+
+def test_validate_shared_run_ignores_unrelated_data(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    rp = Replayd()
+    _setup_failing_test(rp)
+    rp.save_test(rp.list_tests()[0].run_id, grader_prompt="private-prompt")
+    # A run without a referencing test is outside the suite.
+    (tmp_path / ".replayd/runs/other.json").write_text("invalid", encoding="utf-8")
+    with pytest.raises(SystemExit) as exc:
+        main(["validate"])
+    assert exc.value.code == 0
+    assert capsys.readouterr().out == "Validated 2 cases from 1 distinct source runs.\n"
+
+
+@pytest.mark.parametrize("change", [
+    {"forbidden_actions": "bad_tool"},
+    {"forbidden_actions": []},
+    {"forbidden_actions": [None]},
+    {"required_sequence": "first"},
+    {"expected_action": 42},
+    {"expected_action_args": []},
+    {"forbidden_call_args": "private-value"},
+    {"grader_prompt": True},
+    {"max_calls": {"bad_tool": False}},
+    {"run_id": "../other"},
+])
+def test_validate_invalid_rule_is_an_input_error(change, tmp_path, capsys):
+    _setup_failing_test(Replayd(storage_dir=tmp_path))
+    path = next((tmp_path / "tests").glob("*.json"))
+    case = json.loads(path.read_bytes())
+    case.update(change, failure_reason="private-value")
+    path.write_text(json.dumps(case), encoding="utf-8")
+    with pytest.raises(SystemExit) as exc:
+        main(["validate", "--storage", str(tmp_path)])
+    assert exc.value.code == 2
+    output = capsys.readouterr()
+    assert "case 1" in output.err
+    assert "private-value" not in output.out + output.err
+
+
+@pytest.mark.parametrize("defect", ["missing", "wrong-id", "duplicate-key", "bad-call", "no-rule"])
+def test_cli_checks_entire_suite_before_agent_import(defect, tmp_path, monkeypatch, capsys):
+    rp = Replayd(storage_dir=tmp_path)
+    _setup_failing_test(rp)
+    _setup_failing_test(rp)
+    second = sorted((tmp_path / "tests").glob("*.json"))[1]
+    case = json.loads(second.read_bytes())
+    source = tmp_path / "runs" / (case["run_id"] + ".json")
+    if defect == "missing":
+        source.unlink()
+    elif defect == "duplicate-key":
+        source.write_text('{"id":"private-value",' + source.read_text(encoding="utf-8")[1:],
+                          encoding="utf-8")
+    elif defect == "no-rule":
+        second.write_text(json.dumps(dict(case, forbidden_actions=[])), encoding="utf-8")
+    else:
+        run = json.loads(source.read_bytes())
+        if defect == "wrong-id":
+            run["id"] = "private-value"
+        else:
+            run["tool_calls"][0]["arguments"] = "private-value"
+        source.write_text(json.dumps(run), encoding="utf-8")
+    monkeypatch.setattr("replayd.cli._import_agent", lambda _: pytest.fail("imported agent"))
+    with pytest.raises(SystemExit) as exc:
+        main(["run", "--storage", str(tmp_path), "--agent", "unused:agent"])
+    assert exc.value.code == 2
+    output = capsys.readouterr()
+    assert "case 2" in output.err
+    assert "private-value" not in output.out + output.err
+
+
+def test_run_uses_checked_snapshot_and_isolates_shared_inputs(tmp_path, monkeypatch):
+    rp = Replayd(storage_dir=tmp_path)
+    with rp.capture(input={"tasks": ["review"]}) as run:
+        run.output = "duplicate"
+    rp.mark_failed(run.id, reason="duplicate")
+    rp.save_test(run.id, max_calls={"post": 1})
+    rp.save_test(run.id, forbidden_actions=["post"])
+    seen = []
+
+    def agent(inp, ctx):
+        seen.append(inp["tasks"].pop())
+
+    def load_agent(_):
+        (tmp_path / "runs" / (run.id + ".json")).unlink()
+        return agent
+
+    monkeypatch.setattr("replayd.cli._import_agent", load_agent)
+    with pytest.raises(SystemExit) as exc:
+        main(["run", "--storage", str(tmp_path), "--agent", "example:agent"])
+    assert exc.value.code == 0
+    assert seen == ["review", "review"]
