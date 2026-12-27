@@ -15,7 +15,7 @@ This document covers the three example agents in the `examples/` directory and e
 5. [Example 2 — RAG Policy Agent](#example-2--rag-policy-agent)
 6. [Example 3 — Production Incident Response Agent](#example-3--production-incident-response-agent)
 7. [Running everything](#running-everything)
-8. [Test results](#test-results)
+8. [Check the examples](#check-the-examples)
 9. [Grading reference](#grading-reference)
 
 ---
@@ -71,7 +71,7 @@ Tests and runs are stored as plain JSON files — no database, no hosted backend
   tests/<uuid>.json    ← saved regression tests
 ```
 
-Commit `.replayd/tests/` to version control to share tests across your team. Exclude `.replayd/runs/` (they are local snapshots, often large).
+Each saved case needs its matching source run. For CI, generate synthetic pairs or restore both files from reviewed fixtures. Keep raw captures private. Check the suite with `python -m replayd validate` before running the agent.
 
 ---
 
@@ -429,21 +429,15 @@ python examples/rag_policy_agent.py
 python examples/incident_response_agent.py
 ```
 
-Each example cleans up its `.replayd/` directory on every run so you always see a fresh result.
+Each script uses a fresh temporary directory and removes it on exit. Your working directory’s `.replayd/` stays untouched. Each demo prints one `[FAIL]` for the buggy agent and one `[PASS]` for the fix.
 
-### Run the test suite
+### Check the examples
 
 ```bash
-pytest
+python -m pytest tests/test_examples.py
 ```
 
-Expected output:
-
-```
-34 passed in ~26s
-```
-
-The 6 new tests live in `tests/test_examples.py`. They cover the full FAIL/PASS verdict for each agent pair using isolated `tmp_path` storage.
+The tests check both agent verdicts and run each script in two working directories. One starts empty. The other contains a saved case and its source run, which must stay byte-for-byte identical.
 
 ### CI integration
 
@@ -455,21 +449,6 @@ Copy `scripts/regression_check.py` into your repo, replace `your_agent_fn` with 
 ```
 
 The script exits with code `1` if any test fails, blocking the deployment.
-
----
-
-## Test results
-
-```
-tests/test_examples.py::test_planning_buggy_agent_is_caught   PASSED
-tests/test_examples.py::test_planning_fixed_agent_passes      PASSED
-tests/test_examples.py::test_rag_buggy_agent_is_caught        PASSED
-tests/test_examples.py::test_rag_fixed_agent_passes           PASSED
-tests/test_examples.py::test_incident_buggy_agent_is_caught   PASSED
-tests/test_examples.py::test_incident_fixed_agent_passes      PASSED
-
-34 passed in 25.85s
-```
 
 ---
 
@@ -528,9 +507,9 @@ examples/
   incident_response_agent.py        ← SRE agent that skips human escalation
 
 tests/
-  test_core.py                      ← core API tests (existing, 13 tests)
+  test_core.py                      ← core API tests
   stress_test.py                    ← 15-scenario stress tests (existing)
-  test_examples.py                  ← 6 new tests for the three example agents
+  test_examples.py                  ← agent verdicts and isolated script runs
 
 scripts/
   regression_check.py               ← CI template (existing)

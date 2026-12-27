@@ -17,7 +17,8 @@ Run:
     python examples/multi_step_planning_agent.py
 """
 
-import shutil
+from tempfile import TemporaryDirectory
+
 from replayd import Replayd
 from replayd.capture import RunContext
 
@@ -104,9 +105,11 @@ def fixed_planning_agent(input: dict, run_ctx: RunContext) -> dict:
 # ---------------------------------------------------------------------------
 
 def main():
-    shutil.rmtree(".replayd", ignore_errors=True)
-    rp = Replayd()
+    with TemporaryDirectory() as directory:
+        _demo(Replayd(storage_dir=directory))
 
+
+def _demo(rp: Replayd):
     print("=" * 60)
     print("  Multi-step Planning Agent — replayd demo")
     print("=" * 60)

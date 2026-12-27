@@ -8,6 +8,8 @@ that:
   - the fixed agent produces a PASS verdict when replayed
 """
 
+import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -250,3 +252,37 @@ def test_incident_fixed_agent_passes(tmp_path):
     )
     results = rp.replay_all(agent=_incident_fixed)
     assert results[0].verdict == ReplayVerdict.PASS
+
+
+@pytest.mark.parametrize("example", [
+    "multi_step_planning_agent.py",
+    "rag_policy_agent.py",
+    "incident_response_agent.py",
+])
+@pytest.mark.parametrize("existing_suite", [True, False])
+def test_demo_preserves_working_directory(tmp_path, example, existing_suite):
+    """Exercise the script entry point, including storage setup and cleanup."""
+    root = Path(__file__).resolve().parents[1]
+    suite = tmp_path / ".replayd"
+    if existing_suite:
+        rp = make_rp(tmp_path)
+        with rp.capture(input="synthetic") as run:
+            run.output = "saved"
+        rp.mark_failed(run.id, reason="missing tool")
+        rp.save_test(run.id, expected_action="unrelated_tool")
+
+    def snapshot():
+        return {p.relative_to(suite): p.read_bytes() for p in suite.rglob("*") if p.is_file()}
+
+    before = snapshot()
+    result = subprocess.run(
+        [sys.executable, "-S", str(root / "examples" / example)],
+        cwd=tmp_path,
+        env={**os.environ, "PYTHONPATH": str(root), "PYTHONIOENCODING": "utf-8"},
+        capture_output=True, encoding="utf-8", check=True, timeout=15,
+    )
+    assert suite.exists() == existing_suite
+    assert snapshot() == before
+    verdicts = [line.split()[0] for line in result.stdout.splitlines()
+                if line.strip().startswith(("[FAIL]", "[PASS]"))]
+    assert verdicts == ["[FAIL]", "[PASS]"]
