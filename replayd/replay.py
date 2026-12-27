@@ -10,6 +10,7 @@ See examples/basic_example.py for a complete working pattern.
 
 from __future__ import annotations
 
+from copy import deepcopy
 from typing import Any, Callable
 
 from replayd.capture import RunContext, _active_run_ctx
@@ -32,13 +33,14 @@ def _run_agent(agent: AgentCallable, original_run: CapturedRun) -> CapturedRun:
     # even during replay (not just during rp.capture() blocks).
     token = _active_run_ctx.set(run_ctx)
     try:
-        output = agent(original_run.input, run_ctx)
+        # The source can be cached across cases, even after an agent exception.
+        output = agent(deepcopy(original_run.input), run_ctx)
     finally:
         _active_run_ctx.reset(token)
     run_ctx.output = output
     return CapturedRun(
         id=new_id(),
-        input=original_run.input,
+        input=run_ctx._input,
         output=output,
         tool_calls=list(run_ctx._tool_calls),
         model=run_ctx._model,
@@ -80,7 +82,7 @@ def replay_loaded(
         # propagating the exception and aborting the entire replay_all run.
         failed_run = CapturedRun(
             id=new_id(),
-            input=original_run.input,
+            input=deepcopy(original_run.input),
             output=None,
             tool_calls=[],
             model=original_run.model,

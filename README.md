@@ -265,6 +265,8 @@ Switch to `basic_example:buggy_agent` to see the check fail. A failed case exits
 
 Replay calls `agent(input, run_ctx)` again with the original input. Use test doubles for payments, messages and other external effects. A live model can take a different path on each run.
 
+The checkout snapshots JSON input when you call `capture()` and copies tool arguments and results when you record them. Reusing a dictionary for a retry preserves the first attempt. Each replay receives a fresh input copy, even when several cases share a source run. Sanitize sensitive values before capture or recording. Editing the original objects afterward leaves the recorded values intact.
+
 - **Manual** — Call `run_ctx.record_tool_call(name, arguments, result)` in your dispatcher. Assign `run.output` inside the capture block.
 - **OpenAI and Anthropic** — Use `rp.instrument_openai(client)` for Chat Completions or `rp.instrument_anthropic(client)` for Messages. Both support sync and async capture. Wrap async agents in a synchronous callable for replay.
 - **Recording limits** — The wrappers match tool requests to results sent back in a later model call. Record a final tool manually when its result stays in Python. Streaming also requires manual recording.

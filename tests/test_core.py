@@ -547,3 +547,57 @@ def test_retry_example():
         "[FAIL] Comment posted.  post_comment -> post_comment",
         "[PASS] Comment posted.  post_comment -> find_comment",
     ]
+
+
+def test_capture_preserves_original_request_and_tool_evidence(tmp_path):
+    rp = Replayd(storage_dir=tmp_path)
+    request = {"targets": ["canary"]}
+    response = {"receipts": [1]}
+    with rp.capture(input=request) as run:
+        request["targets"].append("prod")
+        run.record_tool_call("deploy", request, response)
+        request["targets"].clear()
+        response["receipts"].clear()
+        run.output = "done"
+
+    saved = rp.get_run(run.id)
+    assert saved.input == {"targets": ["canary"]}
+    assert saved.tool_calls[0].arguments == {"targets": ["canary", "prod"]}
+    assert saved.tool_calls[0].result == {"receipts": [1]}
+
+
+def test_reusing_arguments_cannot_hide_a_forbidden_call(tmp_path):
+    case = _case(tmp_path, forbidden_actions=["deploy"], forbidden_call_args={"env": ["prod"]})
+
+    def agent(request, ctx):
+        args = {"env": ["prod"]}
+        ctx.record_tool_call("deploy", args)
+        args["env"][0] = "dev"
+        ctx.record_tool_call("deploy", args)
+        return "done"
+
+    result = Replayd(storage_dir=tmp_path).replay_one(case.id, agent)
+    assert not result
+    assert [c.arguments["env"] for c in result.run.tool_calls] == [["prod"], ["dev"]]
+
+
+@pytest.mark.parametrize("crash", [False, True])
+def test_shared_source_survives_mutating_agent(tmp_path, crash):
+    rp = Replayd(storage_dir=tmp_path)
+    with rp.capture(input={"queue": ["build"]}) as run:
+        run.output = "done"
+    rp.mark_failed(run.id, reason="missed build")
+    rp.save_test(run.id, expected_action="build")
+    rp.save_test(run.id, required_sequence=["build"])
+
+    def agent(request, ctx):
+        ctx.record_tool_call(request["queue"].pop(), {})
+        if crash:
+            raise RuntimeError("interrupted")
+        return "done"
+
+    first, second = rp.replay_all(agent)
+    assert bool(first) == bool(second) == (not crash)
+    assert first.run.input == second.run.input == {"queue": ["build"]}
+    first.run.input["queue"].clear()
+    assert second.run.input == {"queue": ["build"]}

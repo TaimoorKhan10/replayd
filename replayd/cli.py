@@ -185,20 +185,12 @@ def main(argv: list[str] | None = None) -> None:
             print(f"Validated {len(cases)} cases from {len(runs)} distinct source runs.")
             sys.exit(0 if cases else 1)
 
-        from copy import deepcopy
-        from dataclasses import replace
-
         from replayd.replay import replay_loaded
 
         agent = _import_agent(args.agent)
         if not callable(agent):
             run_parser.error("agent must be callable")
-        # Reuse the checked snapshot. An agent may mutate its input, so give
-        # every case its own copy even when they share a source run.
-        results = []
-        for case in cases:
-            run = runs[case.run_id]
-            results.append(replay_loaded(case, agent, replace(run, input=deepcopy(run.input))))
+        results = [replay_loaded(case, agent, runs[case.run_id]) for case in cases]
         if not results:
             print(f"no tests found in {args.storage}")
             sys.exit(1 if args.fail_on_empty else 0)

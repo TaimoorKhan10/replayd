@@ -48,6 +48,7 @@ from __future__ import annotations
 import inspect
 import json
 import warnings
+from copy import deepcopy
 from typing import Any
 
 from replayd.capture import _active_run_ctx
@@ -115,7 +116,7 @@ def _anthropic_register_requests(ctx, response) -> None:
     """Store tool_use blocks from the Anthropic response for matching on the next call."""
     for block in getattr(response, "content", []):
         if getattr(block, "type", None) == "tool_use":
-            ctx._pending_tool_calls[block.id] = (block.name, block.input)
+            ctx._pending_tool_calls[block.id] = (block.name, deepcopy(block.input))
 
 
 # ---------------------------------------------------------------------------

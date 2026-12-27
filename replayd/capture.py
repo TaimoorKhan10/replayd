@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import warnings
 from contextvars import ContextVar
+from copy import deepcopy
 from typing import Any, Callable
 
 from replayd.models import CapturedRun, RunStatus, ToolCall, new_id, utcnow
@@ -46,7 +47,7 @@ class RunContext:
         prompt_version: str | None = None,
     ) -> None:
         self._id = new_id()
-        self._input = input
+        self._input = deepcopy(input)
         self._model = model
         self._prompt_version = prompt_version
         self._tool_calls: list[ToolCall] = []
@@ -68,8 +69,10 @@ class RunContext:
         arguments: dict[str, Any],
         result: Any = None,
     ) -> None:
-        """Append one tool invocation to this run's record."""
-        self._tool_calls.append(ToolCall(name=name, arguments=arguments, result=result))
+        """Snapshot JSON arguments and result before the caller can reuse them."""
+        self._tool_calls.append(
+            ToolCall(name=name, arguments=deepcopy(arguments), result=deepcopy(result))
+        )
 
     def _to_captured_run(self) -> CapturedRun:
         return CapturedRun(

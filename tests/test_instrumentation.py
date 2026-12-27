@@ -617,3 +617,20 @@ async def test_async_uninstrument_works(tmp_path):
     saved = rp.get_run(run.id)
     assert len(saved.tool_calls) == 0
     assert len(call_log) == 1  # original still called
+
+
+def test_pending_anthropic_request_preserves_model_arguments(tmp_path):
+    rp = Replayd(storage_dir=tmp_path)
+    responses = iter([
+        _anthropic_response([{"name": "build", "input": {"tags": ["v1"]}}]),
+        _anthropic_response(),
+    ])
+    client = _make_anthropic_client(lambda **kwargs: next(responses))
+    rp.instrument_anthropic(client)
+    with rp.capture(input="build") as run:
+        block = client.messages.create(messages=[]).content[0]
+        block.input["tags"].clear()
+        result = {"type": "tool_result", "tool_use_id": block.id, "content": "ok"}
+        client.messages.create(messages=[{"role": "user", "content": [result]}])
+        run.output = "done"
+    assert rp.get_run(run.id).tool_calls[0].arguments == {"tags": ["v1"]}
