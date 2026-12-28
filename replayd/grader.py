@@ -140,15 +140,10 @@ def _grade_structural(test: TestCase, run: CapturedRun) -> GradeResult:
                     ),
                 )
 
-    # 3. Sequence check — tools must appear in the specified relative order.
-    #    Uses first occurrence of each tool name; they need not be consecutive.
-    if test.required_sequence:
-        first_pos: dict[str, int] = {}
-        for i, tc in enumerate(run.tool_calls):
-            if tc.name in test.required_sequence and tc.name not in first_pos:
-                first_pos[tc.name] = i
-
-        missing = [n for n in test.required_sequence if n not in first_pos]
+    # 3. Sequence check — a repeat needs a fresh call after the previous step.
+    sequence = test.required_sequence
+    if sequence:
+        missing = [name for name in dict.fromkeys(sequence) if name not in called_names]
         if missing:
             joined = ", ".join(f"'{n}'" for n in missing)
             return GradeResult(
@@ -156,15 +151,32 @@ def _grade_structural(test: TestCase, run: CapturedRun) -> GradeResult:
                 reason=f"Required sequence: tool(s) {joined} were not called.",
             )
 
-        for a, b in zip(test.required_sequence, test.required_sequence[1:]):
-            if first_pos[a] >= first_pos[b]:
+        # A later retry must never hide an out-of-order first use.
+        unseen = set(sequence)
+        step = 0
+        for call in run.tool_calls:
+            expected = sequence[step]
+            if call.name == expected:
+                unseen.discard(expected)
+                step += 1
+                if step == len(sequence):
+                    break
+            elif call.name in unseen:
                 return GradeResult(
                     verdict=ReplayVerdict.FAIL,
                     reason=(
-                        f"Required sequence violated: '{a}' must appear before '{b}'. "
-                        f"Call order: {[tc.name for tc in run.tool_calls]}."
+                        f"Required sequence violated at step {step + 1}: "
+                        f"'{expected}' must appear before '{call.name}'."
                     ),
                 )
+        else:
+            return GradeResult(
+                verdict=ReplayVerdict.FAIL,
+                reason=(
+                    f"Required sequence incomplete at step {step + 1}: "
+                    f"expected another call to '{sequence[step]}'."
+                ),
+            )
 
     return GradeResult(
         verdict=ReplayVerdict.PASS,

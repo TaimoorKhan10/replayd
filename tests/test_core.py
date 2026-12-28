@@ -482,6 +482,31 @@ def _attempts(directory, *calls):
     return Replayd(storage_dir=directory).replay_all(agent)[0]
 
 
+def test_read_after_write_requires_a_fresh_read(tmp_path):
+    _case(tmp_path, required_sequence=["read", "write", "read"])
+    read, write = ("read", {}), ("write", {})
+    assert _attempts(tmp_path, read, write, read)
+    assert _attempts(tmp_path, read, read, write, ("log", {}), read)
+    missing = _attempts(tmp_path, read, read, write)
+    assert not missing
+    assert "step 3" in missing.reason and "read" in missing.reason
+    assert not _attempts(tmp_path, write, read, write, read)
+
+
+def test_repeated_steps_consume_distinct_calls(tmp_path):
+    _case(tmp_path, required_sequence=["poll", "poll", "publish"])
+    poll, publish = ("poll", {}), ("publish", {})
+    assert _attempts(tmp_path, poll, poll, publish)
+    assert not _attempts(tmp_path, poll, publish)
+    assert not _attempts(tmp_path, poll, publish, poll, publish)
+
+
+def test_early_submission_cannot_be_repaired_by_a_retry(tmp_path):
+    _case(tmp_path, required_sequence=["validate", "submit"])
+    submit = ("submit", {})
+    assert not _attempts(tmp_path, submit, ("validate", {}), submit)
+
+
 def test_duplicate_write_after_timeout(tmp_path):
     _case(tmp_path, expected_action="post", max_calls={"post": 1})
     assert not _attempts(tmp_path)

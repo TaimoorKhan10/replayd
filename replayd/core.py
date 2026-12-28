@@ -119,9 +119,9 @@ class Replayd:
             this dict. Ignored when expected_action is None.
 
         required_sequence:
-            Ordered list of tool names that must appear in that relative order
-            (first occurrence, not necessarily consecutive). E.g.
-            ["validate", "submit"] enforces validate before submit.
+            Tool names in required order. Each tool's first call must be in
+            order. Repeated steps need a new call after the preceding step,
+            e.g. ["read", "write", "read"]. Other calls may intervene.
 
         forbidden_call_args:
             Optional argument-level filter for forbidden_actions. A forbidden

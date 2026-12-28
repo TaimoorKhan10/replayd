@@ -281,6 +281,8 @@ The checkout snapshots JSON input when you call `capture()` and copies tool argu
 | `max_calls={"post_comment": 1}` | Allow at most one recorded attempt. A zero limit forbids all attempts. |
 | `grader_prompt` | Ask an optional Anthropic judge to evaluate the replay after structural checks pass. |
 
+To check that an agent reads back a change, use `rp.save_test(run.id, required_sequence=["read", "write", "read"])` in this checkout. Each step needs a distinct call. Extra reads before the write cannot satisfy the final step, and a write before the first read fails even if the agent retries in order. This checks call order only. It does not verify the value returned by the last read.
+
 Argument filters match a subset of top-level keys. A missing key differs from explicit JSON `null`. Booleans differ from numbers, including in nested objects and lists. Nested values must match in full.
 
 For semantic grading, install `replayd[semantic]` and set `ANTHROPIC_API_KEY`. This sends the failure reason, grading criteria, replay output and tool-call summary to Anthropic. Structural grading runs locally.
