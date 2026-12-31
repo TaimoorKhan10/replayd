@@ -1,5 +1,68 @@
 # Replay a decision without repeating a write
 
+## Detect a duplicate SQLite write
+
+Use the [pip instructions](../README.md#did-the-retry-create-a-duplicate) in a clean environment. For CI, replace `refs/heads/main` in the archive URL with a reviewed full commit SHA. If `demo` is missing, check `python -m pip show replayd` and reinstall the GitHub ZIP with `--force-reinstall --no-deps` in that environment. Do not use `-S` with an installed wheel. It skips the site-packages directory.
+
+Run the following commands from a fresh directory. The demo records two local databases, then closes both before playback.
+
+```bash
+python -m replayd demo --scenario sqlite --out before
+python -m replayd diff before/guarded.flight.json before/unsafe.flight.json --fail-on-change
+```
+
+The request check exits 0. Both runs send the same job twice, first getting a timeout and then an acknowledgement. Even a gate on the number of retries cannot tell them apart. Compare the recorded results too.
+
+```bash
+python -m replayd flight before/unsafe.flight.json --baseline before/guarded.flight.json --fail-on-change
+```
+
+Expect exit **1** and `First difference: #3 result`. Open `before/counts.json` for the row counts. The demo deliberately loses the first response **after** SQLite commits. The client reuses the job ID. The unsafe schema accepts both inserts. The guarded schema makes that ID unique, so `ON CONFLICT DO NOTHING` suppresses the second insert. Re-record with the guard and compare against the original known-good recording.
+
+```bash
+python -m replayd demo --scenario sqlite --out after
+python -m replayd flight after/guarded.flight.json --baseline before/guarded.flight.json --fail-on-change
+```
+
+Expect exit **0**. The second command compares separate runs and ignores elapsed time. Each demo creates both schemas from scratch. It never opens an existing database.
+
+**Adapting the check.** In [the client](../replayd/sqlite_demo.py), `count_jobs` is a separate recorded call. Remove it and even the outcome comparison misses the duplicate. For a real queue, record an authoritative read by operation ID after the write has settled. This test assumes a single writer, an identical payload on retry and immediate visibility. A [stale read or delayed commit](../benchmarks/stale_reads) can conceal a duplicate. Playback returns the saved count without checking live state. Keep raw recordings private.
+
+## Try the published SDK without a checkout
+
+In a separate virtual environment, run `python -m pip install replayd==0.1.3`. Save this as `check_job.py` and run `python check_job.py`. The SDK can enforce a policy after a timeout even without the flight commands. Here the test forbids blindly submitting again and requires a lookup for the right job.
+
+```python
+from tempfile import TemporaryDirectory
+from replayd import Replayd
+
+
+def retry(job, ctx):
+    ctx.record_tool_call("enqueue", {"job": job}, "accepted")
+    return "queued"
+
+
+def verify(job, ctx):
+    ctx.record_tool_call("count_jobs", {"job": job}, 1)
+    return "queued"
+
+
+with TemporaryDirectory() as tmp:
+    rp = Replayd(storage_dir=tmp)
+    with rp.capture(input="build-17") as run:
+        run.output = retry("build-17", run)
+    rp.mark_failed(run.id, reason="Retried after an ambiguous commit")
+    case = rp.save_test(run.id, forbidden_actions=["enqueue"],
+                        expected_action="count_jobs", expected_action_args={"job": "build-17"})
+    for agent in (retry, verify):
+        result = rp.replay_one(case.id, agent=agent)
+        print(agent.__name__, result.verdict.value)
+```
+
+Expected output is `retry fail` followed by `verify pass`. Both agents return the same text. Their tool calls differ. These are simulated calls, and the rule cannot tell whether the count was really one. The [SQLite example](#detect-a-duplicate-sqlite-write) shows how to record and compare that result. SDK replay executes the supplied Python function again, so keep live services out of it.
+
+## Replay a post after a timeout
+
 Two agents both say "published". One has written a duplicate because it retried a timed-out POST. The other looked for the original post first. Use the current checkout (Python 3.10+, standard library only). These commands are newer than the 0.1.3 package.
 
 ```bash

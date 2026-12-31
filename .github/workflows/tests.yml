@@ -48,6 +48,13 @@ jobs:
           mkdir "$RUNNER_TEMP/flight-review"
           cp examples/flight_demo.py "$RUNNER_TEMP/flight-review/"
           cd "$RUNNER_TEMP/flight-review"
+          python -I -m replayd demo --scenario sqlite --out queue
+          replayd diff queue/guarded.flight.json queue/unsafe.flight.json --fail-on-change
+          status=0
+          replayd flight queue/unsafe.flight.json --baseline queue/guarded.flight.json --fail-on-change || status=$?
+          test "$status" = 1
+          replayd demo --scenario sqlite --out repaired
+          replayd flight repaired/guarded.flight.json --baseline queue/guarded.flight.json --fail-on-change
           replayd demo --out incident
           replayd diff incident/stable.flight.json incident/drift.flight.json --fail-on-change
           replayd flight incident/drift.flight.json --baseline incident/stable.flight.json --json > drift.json

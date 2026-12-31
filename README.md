@@ -9,14 +9,38 @@
 
 [Inspect a duplicate write](https://runspan.publicmug1.chatgpt.site/flight.html) · [Explore 120 scripted releases](https://runspan.publicmug1.chatgpt.site/releases.html) · [Reproduce the benchmark](benchmarks/release_checks)
 
+## Did the retry create a duplicate?
+
+An agent queues a build, loses the response after commit and retries. Two SQLite databases see identical requests. One ends up with two jobs.
+
+**Try it without cloning** using Python 3.10+ with SQLite and [uv](https://docs.astral.sh/uv/). Run from an empty directory.
+
+```bash
+uvx --no-cache --from "replayd @ https://github.com/TaimoorKhan10/replayd/archive/refs/heads/main.zip" replayd demo --scenario sqlite
+```
+
+Open `replayd-demo/review.html` and select **Changes**. Call 3 reads the committed count, **1 guarded, 2 unsafe**. Both recordings replay after the databases close. Installation needs internet access. The demo uses no network, credentials or model.
+
+**Prefer pip?** Install the GitHub source in a fresh virtual environment. The PyPI 0.1.3 wheel has only the `run` subcommand and the [original Python SDK](docs/flight.md#try-the-published-sdk-without-a-checkout). Both builds currently report 0.1.3, so check `demo --help` to identify the available scenarios.
+
+```bash
+python -m venv .venv
+. .venv/bin/activate
+python -m pip install --no-deps "https://github.com/TaimoorKhan10/replayd/archive/refs/heads/main.zip"
+python -m replayd demo --help
+python -m replayd demo --scenario sqlite --out queue
+```
+
+On Windows PowerShell, activate with `.\.venv\Scripts\Activate.ps1`. Use a new output directory each time. [Reproduce the failing CI check and recovery](docs/flight.md#detect-a-duplicate-sqlite-write) · [Read the SQLite example](replayd/sqlite_demo.py)
+
 ## Try a release failure offline
 
 A test passes on v2. Before deployment the `latest` tag moves to v1, which reverses equal-priority jobs. Can your check catch the failure when **every tool request stays the same**?
 
-From this checkout with Python 3.10+ and no dependencies, run
+After the GitHub install above, run this in a new directory. From a source checkout, use `python -S -m replayd demo` instead.
 
 ```bash
-python -S -m replayd demo
+python -m replayd demo
 ```
 
 Open `replayd-demo/review.html` and select **Changes**. The deployment receipt changes at call 2 and the queue order changes at call 3. Open `repair.html` in the same folder to inspect the repair. It pins the tested build. The [demo](replayd/demo.py) runs three synthetic deployments in memory and verifies offline playback without a registry. [Reproduce the CI checks](docs/flight.md#inspect-a-moving-build-tag).
@@ -196,7 +220,7 @@ Diff compares ordered tool names and arguments. It ignores results, IDs and repl
 
 By default a valid diff exits 0. Use `--fail-on-change` for exit 1 on any difference, including an intended improvement. Invalid input exits 2.
 
-> **Version note** — The diff command, `validate` and `--fail-on-empty` are available in this checkout. The 0.1.3 PyPI release supports the original capture and replay API.
+> **Version note** — The diff command, `validate` and `--fail-on-empty` are available via the [GitHub install](#did-the-retry-create-a-duplicate) or a checkout. The 0.1.3 PyPI release supports the original capture and replay API.
 
 ## Test a policy by replaying a run
 

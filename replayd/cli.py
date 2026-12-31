@@ -6,7 +6,7 @@ Command-line interface for replayd.
     replayd diff BEFORE.json AFTER.json [--json] [--fail-on-change]
     replayd timing SOURCE DESTINATION
     replayd timing-pairs BASELINE CANDIDATE DESTINATION
-    replayd demo [--out NEW_DIRECTORY]
+    replayd demo [--scenario release|sqlite] [--out NEW_DIRECTORY]
     replayd --version
 
 The --agent value must be an importable dotted path followed by a colon and
@@ -111,19 +111,34 @@ def main(argv: list[str] | None = None) -> None:
     pairs.add_argument("baseline", help="directory of baseline *.flight.json files")
     pairs.add_argument("candidate", help="directory of matching candidate files")
     pairs.add_argument("destination", help="new directory for timing-only pairs")
-    demo = subparsers.add_parser("demo", help="record and replay a synthetic release incident offline")
+    demo = subparsers.add_parser("demo", help="record and replay a synthetic incident offline")
+    demo.add_argument("--scenario", choices=("release", "sqlite"), default="release",
+                      help="moving build tag (default) or retry after a SQLite commit")
     demo.add_argument("--out", default="replayd-demo", help="new directory (default replayd-demo)")
     args = parser.parse_args(argv)
 
     if args.command == "demo":
-        from replayd.demo import generate
+        if args.scenario == "sqlite":
+            from replayd.sqlite_demo import generate
+        else:
+            from replayd.demo import generate
 
         try:
             outcomes = generate(args.out)
         except FileExistsError:
             demo.error("destination exists, choose a new directory with --out")
-        except (OSError, ValueError, RuntimeError):
+        except RuntimeError as exc:
+            if args.scenario == "sqlite":
+                demo.error(str(exc))
+            demo.error("could not verify the release demo")
+        except (OSError, ValueError):
             demo.error("could not write or verify the demo in a new directory")
+        if args.scenario == "sqlite":
+            print(f"Committed jobs: guarded={outcomes['guarded']}, unsafe={outcomes['unsafe']}")
+            print("Same retry, different result at call 3 (count_jobs).")
+            print("Both recordings replayed without a database.")
+            print("Open review.html in " + ascii(args.out))
+            sys.exit(0)
         for name, result in outcomes.items():
             verdict = "passed" if result["passed"] else "failed"
             print(f"{name}: tested {result['tested']}, deployed {result['deployed']}, probe {verdict}")

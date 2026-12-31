@@ -238,6 +238,61 @@ class FlightTests(unittest.TestCase):
         self.assertIn("Flight review", page.read_text(encoding="utf-8"))
 
 
+class SQLiteDemoTests(unittest.TestCase):
+    def test_duplicate_is_only_visible_after_read_back(self):
+        from replayd.sqlite_demo import generate, submit
+
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder) / "retry"
+            self.assertEqual(generate(root), {"guarded": 1, "unsafe": 2})
+            data = {}
+            for name, count in (("guarded", 1), ("unsafe", 2)):
+                path = root / f"{name}.flight.json"
+                data[name] = load(path)
+                rows = data[name]["calls"]
+                self.assertEqual([r["name"] for r in rows], ["enqueue", "enqueue", "count_jobs"])
+                self.assertEqual(rows[0]["error"], "TimeoutError")
+                self.assertEqual(rows[1]["result"], "accepted")
+                self.assertEqual(rows[2]["result"], count)
+                with Playback.open(path) as player:
+                    self.assertEqual(submit(player, None), count)
+
+            result = report(data["unsafe"], data["guarded"])
+            for side in ("baseline", "candidate"):
+                self.assertEqual(result[side]["repeats"], 1)
+                self.assertEqual(result[side]["failures"], 1)
+            self.assertEqual(result["differences"], [{"position": 3, "fields": ["result"]}])
+            for tape in data.values():
+                tape["calls"].pop()
+            self.assertIsNone(report(data["unsafe"], data["guarded"])["first_difference"])
+            page = (root / "review.html").read_text(encoding="utf-8")
+            self.assertIn("count_jobs", page)
+            self.assertNotIn("build-17", page)
+
+    def test_sqlite_cli_and_recovery(self):
+        def run(status, *args):
+            p = subprocess.run([sys.executable, "-S", "-m", "replayd", *args],
+                               capture_output=True, text=True, timeout=10)
+            self.assertEqual(p.returncode, status, (p.stdout, p.stderr))
+            return p
+
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder) / "first attempt"
+            other = Path(folder) / "after repair"
+            for path in (root, other):
+                run(0, "demo", "--scenario", "sqlite", "--out", path)
+            before = {p.name: p.read_bytes() for p in root.iterdir()}
+            run(2, "demo", "--scenario", "sqlite", "--out", root)
+            self.assertEqual(before, {p.name: p.read_bytes() for p in root.iterdir()})
+            expected = root / "guarded.flight.json"
+            actual = other / "unsafe.flight.json"
+            run(0, "diff", expected, actual, "--fail-on-change")
+            flags = ("--baseline", expected, "--fail-on-change", "--json")
+            failed = run(1, "flight", actual, *flags)
+            self.assertEqual(json.loads(failed.stdout)["violations"], ["behavior_change"])
+            run(0, "flight", other / "guarded.flight.json", *flags)
+
+
 class ReleaseDemoTests(unittest.TestCase):
     def test_offline_release_drift_and_repair(self):
         with tempfile.TemporaryDirectory() as folder:
