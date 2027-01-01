@@ -1,5 +1,9 @@
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 from replayd.flight import Flight, Playback, Mismatch
 from replayd.inspect_flight import report
@@ -68,3 +72,92 @@ class MCPTests(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(ValueError):
                 await call_mcp(io, *args, client=client)
         self.assertEqual(client.events, [])
+
+    async def test_sdk_one_and_two_record_the_same_result(self):
+        args = ("preview", "publish", {"build": 17})
+        content = [SimpleNamespace(type="text", text="17")]
+        for value in (None, {}, {"result": 17, "rows": [[1, 2], [3, 4]]}):
+            tapes = []
+            for fields in (dict(isError=False, structuredContent=value),
+                           dict(is_error=False, structured_content=value)):
+                client = Client(SimpleNamespace(content=content, **fields))
+                io = Flight()
+                expected = {"text": ["17"], "structured": value}
+                self.assertEqual(await call_mcp(io, *args, client=client), expected)
+                tapes.append(io.snapshot())
+                with Playback(tapes[-1]) as reader:
+                    self.assertEqual(await call_mcp(reader, *args), expected)
+                self.assertEqual(client.events, [("publish", {"build": 17})])
+            self.assertIsNone(report(*tapes)["first_difference"])
+
+    async def test_error_body_never_reaches_recording_under_either_spelling(self):
+        for fields in (dict(isError=True), dict(isError=True, is_error=False),
+                       dict(isError=False, is_error=True)):
+            reply = SimpleNamespace(content=[SimpleNamespace(type="text", text="CANARY")],
+                                    structuredContent={"CANARY": 17}, **fields)
+            client = Client(reply)
+            io = Flight()
+            with self.assertRaisesRegex(RuntimeError, "^MCP tool returned an error$"):
+                await call_mcp(io, "local", "write", {}, client=client)
+            self.assertEqual(len(client.events), 1)
+            self.assertNotIn("CANARY", str(io.snapshot()))
+            with Playback(io.snapshot()) as offline, self.assertRaises(RuntimeError):
+                await call_mcp(offline, "local", "write", {})
+
+    async def test_invalid_reply_is_not_a_success_or_a_reason_to_retry(self):
+        for fields in ({}, dict(isError=0), dict(is_error="false"),
+                       dict(isError=False, structured_content={}, structuredContent={"x": 1})):
+            client = Client(SimpleNamespace(content=[], **fields))
+            io = Flight()
+            with self.assertRaises(ValueError):
+                await call_mcp(io, "local", "write", {}, client=client)
+            self.assertEqual(len(client.events), 1)
+            self.assertEqual(io.snapshot()["calls"][0]["error"], "ValueError")
+
+
+class MCPDemoTests(unittest.IsolatedAsyncioTestCase):
+    async def test_portable_recordings_and_changed_request(self):
+        from replayd.mcp_demo import generate, verify
+
+        class Server:
+            def __init__(self, alias):
+                self.events = []
+
+            def tool(self):
+                def register(fn):
+                    self.handler = fn
+                    return fn
+                return register
+
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, *args):
+                self.handler = None
+
+            async def call_tool(self, name, arguments):
+                self.events.append(arguments)
+                try:
+                    result = self.handler(**arguments)
+                except ValueError:
+                    return SimpleNamespace(isError=True, content=["PRIVATE"])
+                return SimpleNamespace(isError=False, structuredContent={"result": result},
+                                       content=[SimpleNamespace(type="text", text=str(result))])
+
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp) / "mcp"
+            with patch("replayd.mcp_demo._transport", return_value=(Server, lambda s: s)):
+                await generate(root)
+                with self.assertRaises(FileExistsError):
+                    await generate(root)
+            with patch("replayd.mcp_demo._transport", side_effect=AssertionError):
+                await verify(root)
+            self.assertIn("mcp/publish", (root / "review.html").read_text(encoding="utf-8"))
+            path = root / "retry.flight.json"
+            raw = path.read_text(encoding="utf-8")
+            self.assertNotIn("PRIVATE", raw)
+            data = json.loads(raw)
+            data["calls"][0]["arguments"]["server"] = "other"
+            path.write_text(json.dumps(data), encoding="utf-8")
+            with self.assertRaisesRegex(Mismatch, "position 1"):
+                await verify(root)

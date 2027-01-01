@@ -33,6 +33,18 @@ python -m replayd demo --scenario sqlite --out queue
 
 On Windows PowerShell, activate with `.\.venv\Scripts\Activate.ps1`. Use a new output directory each time. [Reproduce the failing CI check and recovery](docs/flight.md#detect-a-duplicate-sqlite-write) · [Read the SQLite example](replayd/sqlite_demo.py)
 
+## Catch a failed MCP tool behind a successful reply
+
+Both agents queue build 17. One sends an invalid build first. The MCP server returns a tool error in a normal response, so a check that counts only transport exceptions misses it.
+
+Run two local MCP servers in memory with Python 3.12 and uv. No checkout, API key or listening port is needed.
+
+```bash
+uvx --no-cache --python 3.12 --with "mcp==2.4.1" --from "replayd @ https://github.com/TaimoorKhan10/replayd/archive/refs/heads/main.zip" replayd demo --scenario mcp --out preview
+```
+
+Open `preview/review.html` to compare the calls. Each server accepted one write. The demo closes both clients, replays the recordings and checks that changing the build to 18 fails at call 2. [Use your own MCP client, gate the failure in CI and replay without the SDK](docs/flight.md#mcp-tool-calls).
+
 ## Try a release failure offline
 
 A test passes on v2. Before deployment the `latest` tag moves to v1, which reverses equal-priority jobs. Can your check catch the failure when **every tool request stays the same**?

@@ -6,7 +6,7 @@ Command-line interface for replayd.
     replayd diff BEFORE.json AFTER.json [--json] [--fail-on-change]
     replayd timing SOURCE DESTINATION
     replayd timing-pairs BASELINE CANDIDATE DESTINATION
-    replayd demo [--scenario release|sqlite] [--out NEW_DIRECTORY]
+    replayd demo [--scenario release|sqlite|mcp] [--out NEW_DIRECTORY]
     replayd --version
 
 The --agent value must be an importable dotted path followed by a colon and
@@ -112,10 +112,27 @@ def main(argv: list[str] | None = None) -> None:
     pairs.add_argument("candidate", help="directory of matching candidate files")
     pairs.add_argument("destination", help="new directory for timing-only pairs")
     demo = subparsers.add_parser("demo", help="record and replay a synthetic incident offline")
-    demo.add_argument("--scenario", choices=("release", "sqlite"), default="release",
-                      help="moving build tag (default) or retry after a SQLite commit")
+    demo.add_argument("--scenario", choices=("release", "sqlite", "mcp"), default="release",
+                      help="moving build tag (default), SQLite retry or in-memory MCP tools")
     demo.add_argument("--out", default="replayd-demo", help="new directory (default replayd-demo)")
     args = parser.parse_args(argv)
+
+    if args.command == "demo" and args.scenario == "mcp":
+        import asyncio
+        from replayd.mcp_demo import generate
+
+        try:
+            asyncio.run(generate(args.out))
+        except FileExistsError:
+            demo.error("destination exists, choose a new directory with --out")
+        except ImportError:
+            demo.error("install the optional mcp SDK to record this demo (see docs/flight.md)")
+        except (OSError, ValueError, RuntimeError):
+            demo.error("could not record or verify the MCP demo")
+        print("MCP: retry had 1 failed call, validated had 0. One write per server.")
+        print("Both recordings replayed without a client. Changed build rejected at call 2.")
+        print("Open review.html in " + ascii(args.out))
+        sys.exit(0)
 
     if args.command == "demo":
         if args.scenario == "sqlite":

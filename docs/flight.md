@@ -275,20 +275,51 @@ Place `@boundary(io)` immediately above the function and below the framework dec
 
 An MCP server can return an error as a normal response. Wrapping the request without inspecting the result can make a failed tool look successful. The [MCP adapter](../replayd/mcp_tools.py) checks the response inside the recorded boundary. It turns a tool error into a generic `RuntimeError`, omits its body and counts the failure in `replayd flight --max-failures 0`.
 
-From a fresh Python 3.12 environment at the repository root:
+### Run the packaged example
+
+Use Python 3.12 in a fresh virtual environment. The GitHub archive includes the [demo](../replayd/mcp_demo.py). The PyPI 0.1.3 wheel predates it. The SDK is optional for replayd and required here only to record.
 
 ```sh
-python -m pip install 'mcp==2.4.1'
-python -m examples.mcp_playback
+python -m pip install "https://github.com/TaimoorKhan10/replayd/archive/refs/heads/main.zip" "mcp==2.4.1"
+python -m replayd demo --scenario mcp --out preview
 ```
 
-The [example](../examples/mcp_playback.py) starts a local in-memory server, rejects an invalid build and publishes one valid build. It closes the client before replaying both outcomes, then checks that the server handled only the original attempts. No port, credentials, model or remote server is required. The SDK is optional. Calling the adapter on a saved recording only needs replayd.
+The demo starts two independent in-memory queues. No live credentials or remote tools are involved. Each queue accepts exactly one write. In the first run, the agent submits −1, gets a tool error and retries with 17. In the second, the agent skips the invalid build locally. Each saved flight contains the final text and structured result for build 17. Open `preview/review.html` to compare them.
+
+**Catch the failure.** The first command exits 1. The second exits 0 under the same budget. Run them separately in a shell that stops on error.
+
+```sh
+python -m replayd flight preview/retry.flight.json --max-failures 0
+python -m replayd flight preview/validated.flight.json --max-failures 0
+```
+
+**Replay after shutdown.** Copy just the two synthetic JSON files into a `preview` directory in an environment with the GitHub build of replayd. This check runs the example controllers without importing MCP. It verifies both results and rejects a deliberately changed request for build 18 at position 2.
+
+```sh
+python -c 'import asyncio; from replayd.mcp_demo import verify; asyncio.run(verify("preview"))'
+```
+
+A missing SDK during recording, an existing output directory or an invalid command gives exit 2. Select a fresh output directory to record again. From a checkout, `python -m examples.mcp_playback` runs the same check with temporary files.
+
+### Adapt a client
+
+The [adapter](../replayd/mcp_tools.py) reads the 1.x Python SDK’s `isError` and `structuredContent` (tested with 1.29.0) and the 2.x SDK’s `is_error` and `structured_content` (2.4.1). It inspects the returned object once the call completes. It never sends a second request to identify the SDK. Older adapters could raise `AttributeError` after a successful 1.x write. Check committed state before retrying such a request.
 
 ```python
+from replayd.flight import Flight, Playback
 from replayd.mcp_tools import call_mcp
+
 
 async def publish(io, client=None):
     return await call_mcp(io, "preview", "publish", {"build": 17}, client=client)
+
+
+async def check(connected_test_client):
+    tape = Flight()
+    live = await publish(tape, connected_test_client)  # executes the tool once
+    with Playback(tape.snapshot()) as offline:
+        replayed = await publish(offline)
+        assert replayed == live
 ```
 
 Use a connected client with `Flight()`. With a `Playback` reader, omit the client. A different server alias, name or argument object causes a mismatch. Choose a stable alias for each deployment and tool contract. The adapter cannot detect a changed endpoint hidden behind the same alias.
