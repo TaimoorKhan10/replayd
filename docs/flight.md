@@ -271,6 +271,47 @@ The SDK's [ScriptedModel](https://openai.github.io/openai-agents-python/testing/
 
 Place `@boundary(io)` immediately above the function and below the framework decorator. Use `@function_tool(failure_error_function=None)` to stop the runner on a mismatch. In SDK 0.30.0 the runner raises `UserError`. Check that its `__cause__` is a `Mismatch` and propagate unrelated errors. Keep clients and credentials outside the bound parameters. All parameters, including defaults, become part of the recorded request. Use ordinary synchronous or asynchronous functions with explicit JSON-compatible parameters and a single JSON result. Generators, variadic positional arguments and instance methods with a non-JSON receiver are unsupported.
 
+## Import an MCP Inspector Protocol export
+
+In Inspector Web, export **Protocol** for one server after the requests finish. Use a reviewed test export or save [this synthetic example](../examples/mcp-protocol.json) as `mcp-protocol.json`. The [GitHub build](../README.md#did-the-retry-create-a-duplicate) includes the importer. PyPI 0.1.3 does not. Neither the MCP SDK nor a running server is needed.
+
+```sh
+python -m replayd import-mcp mcp-protocol.json preview.flight.json --server preview
+python -m replayd flight preview.flight.json --max-failures 0 --html review.html
+```
+
+The example sends build −1, then 17. The second command writes the report and exits **1**. Checking only the last reply misses the failed tool. To run the same controller against the saved calls, save this as `check.py` and run `python check.py`.
+
+```python
+import asyncio
+from replayd.flight import Playback
+from replayd.mcp_demo import exercise
+
+with Playback.open("preview.flight.json") as reader:
+    outcome = asyncio.run(exercise(reader))
+assert outcome == {"text": ["17"], "structured": {"result": 17}}
+```
+
+Change `exercise(reader)` to `exercise(reader, build=18)` to see a mismatch at position 2. Playback cannot fall back to a live tool. For your own controller, pass the reader to [call_mcp](#adapt-a-client) with the same server alias, tool names and arguments.
+
+**Check the repair.** In a fresh test session, validate the build locally and send only 17. Export as `fixed.json`. To simulate that change with the synthetic sample only, save its second entry alone in a JSON array. Keep the original fixture intact.
+
+```sh
+python -m replayd import-mcp fixed.json fixed.flight.json --server preview
+python -m replayd flight fixed.flight.json --max-failures 0
+```
+
+The corrected sample exits **0**. For a change that should preserve behavior, add `--baseline preview.flight.json --fail-on-change` instead. That stricter check also catches deliberate removal of a failed call.
+
+### What survives the import
+
+- Each client `tools/call` request needs a unique JSON-RPC ID, a matching attached response, a UTC timestamp and a nonnegative integer duration in milliseconds. Times are relative to the first tool request. Converting to microseconds preserves Inspector’s millisecond resolution.
+- The importer ignores initialization, tool discovery and notifications. It keeps tool arguments, successful text blocks in order and structured content. A tool result with `isError: true` becomes a recorded `RuntimeError` without its body. Metadata and annotations are omitted.
+- Pending calls, standalone responses, client rejections, JSON-RPC errors, overlapping tool calls and non-text successes stop conversion with exit **2**. Use a complete sequential capture. The importer cannot recover entries already evicted from Inspector history.
+- Choose a stable alias, never a URL or credential. Use fresh output paths. Input and output are limited to 8 MiB, with at most 1,000 tool calls. Validate and sanitize both files before sharing.
+
+Format reference at Inspector commit `8c38942` — [Web export](https://github.com/modelcontextprotocol/inspector/blob/8c38942c060cb25176c90830fc7a6f2da37b3d08/clients/web/src/hooks/useExportActions.ts) and [response pairing](https://github.com/modelcontextprotocol/inspector/blob/8c38942c060cb25176c90830fc7a6f2da37b3d08/core/mcp/state/messageLogState.ts).
+
 ## MCP tool calls
 
 An MCP server can return an error as a normal response. Wrapping the request without inspecting the result can make a failed tool look successful. The [MCP adapter](../replayd/mcp_tools.py) checks the response inside the recorded boundary. It turns a tool error into a generic `RuntimeError`, omits its body and counts the failure in `replayd flight --max-failures 0`.

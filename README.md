@@ -9,6 +9,17 @@
 
 [Inspect a duplicate write](https://runspan.publicmug1.chatgpt.site/flight.html) · [Explore 120 scripted releases](https://runspan.publicmug1.chatgpt.site/releases.html) · [Reproduce the benchmark](benchmarks/release_checks)
 
+## Already have an MCP Inspector recording?
+
+Export **Protocol** from Inspector Web for one server. With the [GitHub build](#did-the-retry-create-a-duplicate), turn the saved exchanges into a regression test without contacting the server. Try the [synthetic export](examples/mcp-protocol.json) as `mcp-protocol.json`.
+
+```bash
+python -m replayd import-mcp mcp-protocol.json preview.flight.json --server preview
+python -m replayd flight preview.flight.json --max-failures 0
+```
+
+The sample ends in success, but the second command exits **1** because the server rejected the first build. [Replay offline and check the repair](docs/flight.md#import-an-mcp-inspector-protocol-export). Raw flights retain arguments and successful responses. Keep them private.
+
 ## Did the retry create a duplicate?
 
 An agent queues a build, loses the response after commit and retries. Two SQLite databases see identical requests. One ends up with two jobs.

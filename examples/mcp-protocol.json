@@ -1,0 +1,35 @@
+[
+  {
+    "id": "first",
+    "timestamp": "2026-01-01T12:00:00.000Z",
+    "direction": "request",
+    "origin": "client",
+    "message": {
+      "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+      "params": {"name": "publish", "arguments": {"build": -1}}
+    },
+    "response": {
+      "jsonrpc": "2.0", "id": 1,
+      "result": {"isError": true, "content": [{"type": "text", "text": "Invalid build"}]}
+    },
+    "duration": 3
+  },
+  {
+    "id": "second",
+    "timestamp": "2026-01-01T12:00:00.005Z",
+    "direction": "request",
+    "origin": "client",
+    "message": {
+      "jsonrpc": "2.0", "id": 2, "method": "tools/call",
+      "params": {"name": "publish", "arguments": {"build": 17}}
+    },
+    "response": {
+      "jsonrpc": "2.0", "id": 2,
+      "result": {
+        "isError": false, "content": [{"type": "text", "text": "17"}],
+        "structuredContent": {"result": 17}
+      }
+    },
+    "duration": 7
+  }
+]

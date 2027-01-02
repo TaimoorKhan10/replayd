@@ -4,6 +4,7 @@ Command-line interface for replayd.
     replayd validate [--storage DIR]
     replayd run --agent module.path:agent_fn
     replayd diff BEFORE.json AFTER.json [--json] [--fail-on-change]
+    replayd import-mcp PROTOCOL_JSON NEW_FLIGHT --server ALIAS
     replayd timing SOURCE DESTINATION
     replayd timing-pairs BASELINE CANDIDATE DESTINATION
     replayd demo [--scenario release|sqlite|mcp] [--out NEW_DIRECTORY]
@@ -100,6 +101,12 @@ def main(argv: list[str] | None = None) -> None:
     from replayd import inspect_flight
 
     flight_parser = inspect_flight.add_command(subparsers)
+    importer = subparsers.add_parser(
+        "import-mcp", help="convert MCP Inspector Web Protocol JSON into a raw flight offline",
+    )
+    importer.add_argument("source", help="Protocol export for one server")
+    importer.add_argument("destination", help="new raw flight file with tool payloads")
+    importer.add_argument("--server", required=True, help="stable alias, never credentials or a URL")
     timing = subparsers.add_parser(
         "timing", help="export only relative call timings and kinds for Runspan",
     )
@@ -161,6 +168,20 @@ def main(argv: list[str] | None = None) -> None:
             print(f"{name}: tested {result['tested']}, deployed {result['deployed']}, probe {verdict}")
         print("Three offline replays verified with zero deployments.")
         print("Open review.html and repair.html in " + ascii(args.out))
+        sys.exit(0)
+
+    if args.command == "import-mcp":
+        from replayd.inspector import InspectorError, import_protocol
+
+        try:
+            count = import_protocol(args.source, args.destination, server=args.server)
+        except InspectorError as exc:
+            importer.error(str(exc))
+        except FileExistsError:
+            importer.error("destination exists, choose a new file")
+        except OSError:
+            importer.error("cannot read export or write flight")
+        print(f"Imported {count} tool calls. Raw flight contains payloads. Keep private.")
         sys.exit(0)
 
     if args.command == "timing-pairs":

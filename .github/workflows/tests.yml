@@ -25,7 +25,7 @@ jobs:
         run: pip install -e ".[dev]"
 
       - name: Run tests
-        run: pytest tests/test_core.py tests/test_examples.py tests/test_instrumentation.py tests/test_cli.py tests/test_flight.py tests/test_timing.py -v
+        run: pytest tests/test_core.py tests/test_examples.py tests/test_instrumentation.py tests/test_cli.py tests/test_inspector.py tests/test_flight.py tests/test_timing.py -v
 
   wheel:
     runs-on: ubuntu-latest
@@ -46,8 +46,20 @@ jobs:
           source "$RUNNER_TEMP/clean/bin/activate"
           python -m pip install --no-index --no-deps "$RUNNER_TEMP"/wheels/*.whl
           mkdir "$RUNNER_TEMP/flight-review"
-          cp examples/flight_demo.py "$RUNNER_TEMP/flight-review/"
+          cp examples/flight_demo.py examples/mcp-protocol.json "$RUNNER_TEMP/flight-review/"
           cd "$RUNNER_TEMP/flight-review"
+          replayd import-mcp mcp-protocol.json example.flight.json --server preview
+          status=0
+          replayd flight example.flight.json --max-failures 0 || status=$?
+          test "$status" = 1
+          python -I - <<'PY'
+          import asyncio
+          from replayd.flight import Playback
+          from replayd.mcp_demo import exercise
+          with Playback.open("example.flight.json") as reader:
+              outcome = asyncio.run(exercise(reader))
+          assert outcome == {"text": ["17"], "structured": {"result": 17}}
+          PY
           python -I -m replayd demo --scenario sqlite --out queue
           replayd diff queue/guarded.flight.json queue/unsafe.flight.json --fail-on-change
           status=0
